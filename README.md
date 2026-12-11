@@ -181,10 +181,11 @@ CNREACH_LIVE=1 python -m unittest tests.test_bilibili_live_capabilities -v
 CI 分两档：
 
 - **`ci`**（push / PR）：只跑离线单测，秒级，不联网。
-- **`live-smoke`**（每天 11:00 CST + 手动）：跑联网冒烟，失败钉钉告警。
+- **`live-smoke`**（仅手动触发）：跑联网冒烟，失败钉钉告警。
   B站出口 IP 容易踩 `-412`，所以联网用例不进主流程。仓库 secret 配了 `BILI_COOKIE`
   会自动注入以覆盖字幕分支；没配就只跑公开接口。
-  ⚠️ GitHub runner 是**海外机房 IP**，几乎必然被 B站 `-412` 挡 → 该 job 会**整组跳过**（不算失败）。
+  ⚠️ 定时触发已于 2026-12-12 关闭：GitHub runner 是**海外机房 IP**，几乎必然被 `-412` 挡，
+  而「412 整组跳过」只覆盖老的 5 条冒烟，能力验收在海外 runner 上每天必红，只产假告警。
   真正能跑通联网冒烟的出口在国内；可在国内机器上用 cron 跑 `CNREACH_LIVE=1 python -m unittest tests.test_bilibili_live`。
 
 测试覆盖：BV 解析、**wbi 签名（含官方文档已知向量）**、请求层错误归一化

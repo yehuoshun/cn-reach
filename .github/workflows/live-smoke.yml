@@ -1,9 +1,13 @@
 name: live-smoke
 
-# 联网冒烟：B站出口 IP 容易踩 -412，所以只放在定时任务里，不卡主流程的 ci。
+# 联网冒烟：B站出口 IP 容易踩 -412，所以不进主流程的 ci。
+#
+# 定时触发已关闭（2026-12-12）：GitHub runner 是海外机房 IP，几乎必然被 -412 挡；
+# 而「412 整组跳过」只覆盖老的 5 条冒烟，28 项能力验收在这里每天必红
+# （实测 12-10：Ran 13 tests, FAILED errors=9 skipped=1），只产出假告警。
+# 现在只保留手动触发；真探针请在国内机器上用 cron 跑：
+#   CNREACH_LIVE=1 python -m unittest tests.test_bilibili_live
 on:
-  schedule:
-    - cron: "0 3 * * *"      # 每天 03:00 UTC = 11:00 CST
   workflow_dispatch:
 
 jobs:
