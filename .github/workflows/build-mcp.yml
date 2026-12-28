@@ -59,21 +59,29 @@ jobs:
           print("mcp tools:", len(lines[1]["result"]["tools"]))
           PY
 
-      - name: 按平台重命名产物（避免 linux/macos 同名 cn-reach-mcp 冲突）
+      - name: 打 zip 压缩包（解压后是带 .exe 的 Windows 可执行文件）
         shell: bash
-        run: cp "${{ matrix.binary }}" "dist/${{ matrix.artifact }}"
-
-      - name: 生成 SHA-256
-        shell: bash
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+          BINARY: ${{ matrix.binary }}
         run: |
-          python -c "import hashlib, pathlib; p = pathlib.Path('dist/${{ matrix.artifact }}'); print(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name)" > "dist/${{ matrix.artifact }}.sha256"
+          python - <<'PY'
+          import hashlib, os, pathlib, zipfile
+          src = pathlib.Path(os.environ["BINARY"])
+          zpath = pathlib.Path("dist") / (os.environ["ARTIFACT"] + ".zip")
+          with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+              z.write(src, src.name)
+          digest = hashlib.sha256(zpath.read_bytes()).hexdigest()
+          pathlib.Path(str(zpath) + ".sha256").write_text(f"{digest}  {zpath.name}\n", encoding="utf-8")
+          print(zpath, zpath.stat().st_size)
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
           path: |
-            dist/${{ matrix.artifact }}
-            dist/${{ matrix.artifact }}.sha256
+            dist/${{ matrix.artifact }}.zip
+            dist/${{ matrix.artifact }}.zip.sha256
           if-no-files-found: error
 
   release:
@@ -93,6 +101,16 @@ jobs:
           mkdir -p release-files
           find release-assets -type f -exec cp {} release-files/ \;
           ls -l release-files
+
+      - name: 清理该 Release 的旧资产（重发时只保留本次的 zip）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            gh release view "${{ github.ref_name }}" --json assets --jq '.assets[].name' | while IFS= read -r name; do
+              [ -n "$name" ] && gh release delete-asset "${{ github.ref_name }}" "$name" --yes
+            done
+          fi
 
       - uses: softprops/action-gh-release@v2
         with:
