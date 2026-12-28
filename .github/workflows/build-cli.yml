@@ -25,8 +25,8 @@ jobs:
           - os: windows-latest
             artifact: cn-reach-windows-x86_64
             binary: dist/cn-reach.exe
-          - os: macos-latest
-            artifact: cn-reach-macos-arm64
+          - os: macos-15-intel
+            artifact: cn-reach-macos-x86_64
             binary: dist/cn-reach
     steps:
       - uses: actions/checkout@v4

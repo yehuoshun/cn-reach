@@ -48,7 +48,7 @@ Agent 不用关心背后是官方 API、第三方 CLI、浏览器登录态还是
 
 GitHub Actions（`.github/workflows/build-cli.yml`）用 PyInstaller 打三平台单文件 CLI：
 push `main` / PR / 手动触发的产物在该次 run 的 **Artifacts** 里
-（`cn-reach-linux-x86_64` / `cn-reach-windows-x86_64` / `cn-reach-macos-arm64`），
+（`cn-reach-linux-x86_64` / `cn-reach-windows-x86_64` / `cn-reach-macos-x86_64`），
 推 `v*` tag 会同时发布到 GitHub Release。下载即用，不需要 Python：
 
 ```bash
