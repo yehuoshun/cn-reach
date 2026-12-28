@@ -96,6 +96,7 @@ jobs:
       - name: 清理该 Release 的旧资产（重发时只保留本次的 zip）
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
             gh release view "${{ github.ref_name }}" --json assets --jq '.assets[].name' | while IFS= read -r name; do
