@@ -49,7 +49,7 @@ Agent 不用关心背后是官方 API、第三方 CLI、浏览器登录态还是
 GitHub Actions（`.github/workflows/build-cli.yml`）用 PyInstaller 打三平台单文件 CLI：
 push `main` / PR / 手动触发的产物在该次 run 的 **Artifacts** 里
 （`cn-reach-linux-x86_64.zip` / `cn-reach-windows-x86_64.zip` / `cn-reach-macos-x86_64.zip`，旁边带同名 `.sha256`），
-推 `v*` tag 会同时发布到 GitHub Release。解压后得到 `cn-reach`（Windows 为 `cn-reach.exe`），下载即用，不需要 Python：
+推 `v*` tag 会触发 `.github/workflows/release.yml`，把 CLI 和 MCP 的 6 个 zip 发到同一个 `cn-reach vX.Y.Z` GitHub Release（changelog 见 [CHANGELOG.md](CHANGELOG.md)）。解压后得到 `cn-reach`（Windows 为 `cn-reach.exe`），下载即用，不需要 Python：
 
 ```bash
 ./cn-reach list
@@ -64,7 +64,7 @@ push `main` / PR / 手动触发的产物在该次 run 的 **Artifacts** 里
 同一套 29 个能力也提供 MCP stdio server（一个能力 = 一个 MCP 只读工具，工具名与参数和 CLI 一致）。
 GitHub Actions（`.github/workflows/build-mcp.yml`）打出三平台 zip 包
 `cn-reach-mcp-linux-x86_64.zip` / `cn-reach-mcp-windows-x86_64.zip` / `cn-reach-mcp-macos-x86_64.zip`（旁边带同名 `.sha256`）；
-推 `mcp-v*` tag 会发布到 GitHub Release。解压后得到 `cn-reach-mcp`（Windows 为 `cn-reach-mcp.exe`）。本地 `pip install .` 后有 `cn-reach-mcp` 命令，
+与 CLI 同版本发布：`release.yml` 会把它一起发到同一个 `cn-reach vX.Y.Z` GitHub Release。解压后得到 `cn-reach-mcp`（Windows 为 `cn-reach-mcp.exe`）。本地 `pip install .` 后有 `cn-reach-mcp` 命令，
 也可 `python -m adapters.bilibili.mcp`。
 
 MCP 客户端配置（`command` 指向下载的可执行文件即可，不需要 `args`）：
@@ -269,6 +269,7 @@ cn-reach/
 │   └── test_bilibili_live_capabilities.py # 全部能力联网验收（默认跳过，28 条）
 ├── docs/
 │   └── adding-a-platform.md   # 新增平台适配器的规范
+├── CHANGELOG.md              # 版本变更记录（Release 正文来源）
 └── README.md
 ```
 
