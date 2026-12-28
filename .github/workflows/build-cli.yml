@@ -50,16 +50,20 @@ jobs:
           "${{ matrix.binary }}" --help > /dev/null
           "${{ matrix.binary }}" list | python -c "import json, sys; caps = json.load(sys.stdin); assert len(caps) == 29, len(caps); print('capabilities:', len(caps))"
 
+      - name: 按平台重命名产物（避免 linux/macos 同名 cn-reach 冲突）
+        shell: bash
+        run: cp "${{ matrix.binary }}" "dist/${{ matrix.artifact }}"
+
       - name: 生成 SHA-256
         shell: bash
         run: |
-          python -c "import hashlib, pathlib; p = pathlib.Path('${{ matrix.binary }}'); print(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name)" > "dist/${{ matrix.artifact }}.sha256"
+          python -c "import hashlib, pathlib; p = pathlib.Path('dist/${{ matrix.artifact }}'); print(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name)" > "dist/${{ matrix.artifact }}.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
           path: |
-            ${{ matrix.binary }}
+            dist/${{ matrix.artifact }}
             dist/${{ matrix.artifact }}.sha256
           if-no-files-found: error
 
@@ -75,7 +79,15 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: 整理发布文件
+        run: |
+          mkdir -p release-files
+          find release-assets -type f -exec cp {} release-files/ \;
+          ls -l release-files
+
       - uses: softprops/action-gh-release@v2
         with:
-          files: release-assets/*
+          name: cn-reach-cli ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          files: release-files/*
           generate_release_notes: true
