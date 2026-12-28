@@ -28,7 +28,7 @@ Agent 不用关心背后是官方 API、第三方 CLI、浏览器登录态还是
 
 | 平台 | 能力 | 后端 | 状态 |
 |---|---|---|---|
-| **B站 / Bilibili** | 搜索、详情、字幕、评论、楼中楼、相关推荐、榜单、热门、UP主、番剧、动态、已赞查询等 **21 项能力**（13 项公开 + 8 项登录态） | 官方 web API（wbi 签名 + Cookie） | ✅ 可用 |
+| **B站 / Bilibili** | 搜索、详情、字幕、评论、榜单、UP主、番剧、动态、热搜、合集、公开笔记、番剧时间表与排行、首页推荐等 **29 项能力**（全部公开） | 官方 web API（wbi 签名 + Cookie） | ✅ 可用 |
 | **小黑盒 / HeyBox** | 游戏详情、评分、资讯、社区帖子 | 登录态 API（逆向） | 🗺️ 规划 |
 | 微博 / Weibo | 搜索、热搜、用户时间线 | web API + Cookie | 🗺️ 规划 |
 | 知乎 / Zhihu | 搜索、问答、专栏 | web API + Cookie | 🗺️ 规划 |
@@ -46,7 +46,7 @@ Agent 不用关心背后是官方 API、第三方 CLI、浏览器登录态还是
 
 ## 快速开始
 
-零第三方依赖（纯 Python 标准库，Python ≥ 3.10）。B站需要登录态才能拿字幕：
+零第三方依赖（纯 Python 标准库，Python ≥ 3.10）。B站部分能力带 Cookie 更稳：
 
 ```bash
 # 1) 放好 cookie（含 SESSDATA）。按以下顺序找第一个存在的：
@@ -95,31 +95,32 @@ print(bili.search("原神", limit=5)["items"][0])
 
 ---
 
-## B站能力清单（21 项）
+## B站能力清单（29 项）
 
 对外只暴露**能力名**，不罗列端点路径与签名细节——调用方只需要知道「能拿到什么」。
 完整参数表用 `python3 -m adapters.bilibili.cli list` 查看；`*` 表示必填。
 
-> 能力面是**主动收窄**过的，只保留「看视频 / 看UP主 / 看榜单 / 看我自己的账号」四类。
-> 曾实现但按风险与价值取舍移除：播放地址、分段弹幕、在线人数、分区最新、专栏、直播间、
-> 公开收藏夹、关系数、我的粉丝列表。少一个接口就少一处「系统性收集」的落点——
-> 这与 [`DISCLAIMER.md`](DISCLAIMER.md) 是同一套口径：能力够用即可，不追求全量。
-
-> 能力面**主动收窄过一轮**：播放地址、分段弹幕、在线人数、分区最新、专栏、直播间、公开收藏夹、关注数统计、粉丝列表这 9 项已移除，只保留「看视频 / 看 UP 主 / 看榜单 / 看我自己的账号」四类。理由很直接：少一个接口，就少一处「系统性收集」的落脚点，也少一分被平台盯上的理由——换来的是这个项目能长期、放心地用下去。
-
-**内容取数（7 项 · 公开）**
+**内容取数（15 项 · 全部公开）**
 
 | 能力 | 说明 |
 |---|---|
-| `search` | 按关键词搜索视频，可排序翻页 |
+| `search` | 按关键词搜索，支持视频 / 用户 / 直播 / 专栏 / 番剧 / 影视，可排序翻页 |
 | `video` | 视频详情（标题 / UP主 / 时长 / 统计 / 分P） |
 | `pages` | 分P 列表（cid / 标题 / 时长） |
 | `subtitle` | 取字幕；没有字幕时兜底返回简介和热评，并用 `available` 标明不是字幕 |
 | `comments` | 取评论（热评或最新） |
 | `replies` | 楼中楼子评论 |
 | `related` | 相关推荐视频 |
+| `hot_search` | B站热搜榜（关键词 / 热度 / 跳转信息） |
+| `suggest` | 搜索联想词（关键词补全候选） |
+| `tags` | 视频标签列表（标签名 / 分类 / 使用与关注计数） |
+| `collections` | UP主的合集 / 系列列表 |
+| `collection_items` | 合集 / 系列内的视频列表 |
+| `notes` | 视频的公开笔记列表（作者 / 摘要 / 点赞 / 链接） |
+| `note` | 单篇公开笔记详情（正文纯文本 / 所属视频 / 作者 / 标签） |
+| `note_forbid` | 视频是否禁止发布 / 展示笔记 |
 
-**站点结构（6 项 · 公开）**
+**站点结构（14 项 · 全部公开）**
 
 | 能力 | 说明 |
 |---|---|
@@ -129,23 +130,17 @@ print(bili.search("原神", limit=5)["items"][0])
 | `up_videos` | UP主投稿列表 |
 | `season` | 番剧 / 影视季：简介、评分、播放数与分集 |
 | `dynamic` | UP主动态（视频 / 图文 / 专栏 / 转发）与互动数 |
-
-**登录态账号（8 项 · 需 cookie，只读）**
-
-| 能力 | 说明 |
-|---|---|
-| `me` | 我的登录信息：用户名 / 等级 / 是否登录 |
-| `history` | 我的观看历史 |
-| `toview` | 我的稍后再看 |
-| `my_folders` | 我的收藏夹列表 |
-| `followings` | 我关注的人 |
-| `my_dynamic` | 我的动态时间线 |
-| `my_bangumi` | 我的追番列表 |
-| `liked` | 这些视频我赞过没有（平台侧真实状态，最多一次问 20 个 BV） |
+| `bangumi_timeline` | 番剧 / 影视播出时间表（按日期分组） |
+| `bangumi_rank` | 番剧 / 影视排行榜（日榜 / 周榜 / 月榜） |
+| `user_articles` | UP主专栏列表 |
+| `user_fav_folders` | UP主公开收藏夹列表 |
+| `live_rooms` | 直播首页推荐房间（按模块分组） |
+| `article_rank` | 专栏排行榜：按排名看热门专栏（标题 / 作者 / 数据） |
+| `popular_series` | 每周热门系列：往期期号与主题 |
+| `home_feed` | 首页推荐：当前首页推荐流的视频 |
 
 > 写操作（投币、点赞、收藏、发评论、私信）**一个都没有**：本项目只读。
-> 需要登录态的能力在没有 cookie 时**不发请求**，直接按 `auth` 类型报错；
-> 公开能力在无 cookie 下即可用（`up_info` / `up_videos` 例外，B站对匿名请求收紧了，需要 cookie）。
+> 全部能力都不需要登录态；带 cookie 时请求更稳（`up_info` / `up_videos` 匿名请求会被 B站风控）。
 
 ---
 
@@ -168,13 +163,13 @@ print(bili.search("原神", limit=5)["items"][0])
 零依赖（标准库 `unittest`），CI 在 push / PR 时跑 **三平台 × 两个 Python 版本**。
 
 ```bash
-# 离线单元测试（mock 掉网络层）—— 165 条
+# 离线单元测试（mock 掉网络层）—— 179 条（含默认跳过的联网用例）
 python -m unittest discover -s tests -t . -v
 
 # 联网冒烟测试（默认跳过，需本机有效 cookie）—— 5 条
 CNREACH_LIVE=1 python -m unittest tests.test_bilibili_live -v
 
-# 全部能力的联网验收（21 条：13 项公开 + 8 项账号；无 cookie 时账号组自动跳过）
+# 全部能力的联网验收（28 条，全部公开）
 CNREACH_LIVE=1 python -m unittest tests.test_bilibili_live_capabilities -v
 ```
 
@@ -213,27 +208,26 @@ CI 分两档：
 cn-reach/
 ├── adapters/
 │   ├── __init__.py            # 适配器注册表 + get_adapter()
-│   ├── bilibili/              # ✅ B站（只读，21 项能力）
+│   ├── bilibili/              # ✅ B站（只读，29 项能力）
 │   │   ├── client.py          # 请求层：cookie / 重试退避 / wbi 签名 / 错误归一化
 │   │   ├── login.py           # 扫码登录：换新 cookie（二维码 → 轮询 → 写回 .bak-qr 备份）
 │   │   ├── pb.py              # protobuf 极简解码（弹幕用，零依赖手写）
 │   │   ├── adapter.py         # 适配层：能力分发 / doctor / 老版本 API
 │   │   ├── capabilities/      # 能力注册表（对外只暴露能力，不暴露端点）
 │   │   │   ├── spec.py        #   Capability / Param 契约
-│   │   │   ├── content.py     #   内容取数 7 项
-│   │   │   ├── site.py        #   站点结构 6 项
-│   │   │   └── account.py     #   登录态账号 8 项
+│   │   │   ├── content.py     #   内容取数 15 项
+│   │   │   ├── site.py        #   站点结构 14 项
+│   │   │   └── account.py     #   已下线（空壳，无能力）
 │   │   └── cli.py             # 命令行：按注册表自动生成子命令
 │   └── <platform>/            # 其它平台照此新增
 ├── tests/
-│   ├── test_bilibili_unit.py              # 离线单元测试（mock 网络）
+│   ├── test_bilibili_unit.py              # 离线单元测试（mock 网络，38 条）
 │   ├── test_bili_login.py                 # 扫码登录 15 条
-│   ├── test_bili_content.py               # 内容能力 19 条
-│   ├── test_bili_site.py                  # 站点能力 31 条
-│   ├── test_bili_account.py               # 账号能力 18 条
-│   ├── test_bili_contract.py              # 能力契约 17 条
-│   ├── test_bilibili_live.py              # 联网冒烟（默认跳过）
-│   └── test_bilibili_live_capabilities.py # 全部能力联网验收（默认跳过）
+│   ├── test_bili_content.py               # 内容能力 34 条
+│   ├── test_bili_site.py                  # 站点能力 43 条
+│   ├── test_bili_contract.py              # 能力契约 16 条
+│   ├── test_bilibili_live.py              # 联网冒烟（默认跳过，5 条）
+│   └── test_bilibili_live_capabilities.py # 全部能力联网验收（默认跳过，28 条）
 ├── docs/
 │   └── adding-a-platform.md   # 新增平台适配器的规范
 └── README.md

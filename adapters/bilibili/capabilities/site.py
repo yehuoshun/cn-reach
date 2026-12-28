@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""L1 站点结构能力：排行榜 / 热门 / UP主信息与投稿 / 番剧影视 / 动态。
+"""L1 站点结构能力：排行榜 / 热门 / 分区 / UP主信息与投稿 / 番剧影视 / 专栏 / 直播 / 公开收藏夹 / 关注数 / 动态 / 时间表 / 用户列表 / 直播取流。
 
 全部只读；auth 一律 False —— cookie 传了就用（少踩风控），不传也尽量能出数据。
 输出统一成「一眼能看懂」的形状：标题 / 作者 / 链接 / 计数 / 时间（北京时间）。
@@ -14,13 +14,17 @@ from urllib.parse import quote
 from .. import client
 from .spec import Capability, param
 
-# 番剧在 api.bilibili.com 上，但路径在 /pgc 下
+# 直播不在 api.bilibili.com 域上；番剧在 api.bilibili.com 但路径在 /pgc 下
+LIVE_API = "https://api.live.bilibili.com"
 PGC_PATH = "/pgc/view/web/season"
 
 # 统一按北京时间（UTC+8）渲染，不依赖本机时区 —— 与 adapter.py 的 _bj_time 同款写法。
 BJ_OFFSET = 8 * 3600
 
 TAG_RE = re.compile(r"<[^>]+>")
+BLOCK_RE = re.compile(r"(?i)<\s*(?:br|/p|/div|/h[1-6]|/li)\s*/?\s*>")
+SPACE_RE = re.compile(r"[ \t\u3000]+")
+BLANK_RE = re.compile(r"\n{3,}")
 
 # 空间类接口的风控指纹参数：B站网页端每次请求都会带，缺了容易被 -352。
 # 实测（匿名，2026-11）：acc/info 不带 → code=-352 风控校验失败；加上 → code=0。
@@ -35,6 +39,8 @@ _DM_PARAMS = {
 
 # 命中这些码就补指纹再试一次：-352/-412 风控、-799 频控、HTTP 412
 _RISK_CODES = {-352, -412, -799, 412}
+
+_LIVE_STATUS = {0: "未开播", 1: "直播中", 2: "轮播中"}
 
 # 动态类型 → 中文短标签（不懂的类型原样回显）
 _DYN_KIND = {
@@ -123,7 +129,7 @@ def _num(v):
 
 
 def _video_item(v: dict) -> dict:
-    """ranking / popular 两条接口的视频对象形状基本一致，统一成一样。"""
+    """ranking / popular / newlist 三条接口的视频对象形状基本一致，统一成一样。"""
     st = v.get("stat") or {}
     owner = v.get("owner") or {}
     bv = v.get("bvid") or ""
@@ -447,6 +453,313 @@ def _dynamic(ad, mid, offset="", limit=20) -> dict:
     }
 
 
+# ───────────────────────── 番剧时间表 / 排行榜 ─────────────────────────
+
+_TIMELINE_TYPES = {1: "番剧", 2: "国创", 3: "电影", 4: "电视剧", 5: "纪录片", 6: "动画"}
+
+
+def _bangumi_timeline(ad, types: int = 1, before: int = 3, after: int = 3) -> dict:
+    """番剧时间表：按日期列出每天更新 / 开播的番剧（匿名可用）。"""
+    t = _num(types) or 1
+    b = max(0, min(10, _num(before) if before is not None else 3))
+    a = max(0, min(10, _num(after) if after is not None else 3))
+    resp = client.get_json(
+        f"{client.API}/pgc/web/timeline?types={t}&before={b}&after={a}", ad.cookie)
+    days_out, total = [], 0
+    for d in resp.get("result") or []:
+        if not isinstance(d, dict):
+            continue
+        eps = []
+        for e in d.get("episodes") or []:
+            if not isinstance(e, dict):
+                continue
+            ep_id = e.get("episode_id")
+            eps.append({
+                "episode_id": _num(ep_id),
+                "season_id": _num(e.get("season_id")),
+                "title": _clean(e.get("title")),
+                "pub_index": e.get("pub_index"),
+                "pub_time": e.get("pub_time"),
+                "published_at": _time(e.get("pub_ts")),
+                "cover": e.get("cover"),
+                "url": (f"https://www.bilibili.com/bangumi/play/ep{ep_id}"
+                        if ep_id else None),
+            })
+        total += len(eps)
+        days_out.append({
+            "date": d.get("date"),
+            "date_ts": _num(d.get("date_ts")),
+            "weekday": d.get("day_of_week"),
+            "is_today": bool(d.get("is_today")),
+            "count": len(eps),
+            "episodes": eps,
+        })
+    return {
+        "platform": ad.name, "types": t, "type_text": _TIMELINE_TYPES.get(t),
+        "before": b, "after": a, "count": len(days_out),
+        "episode_count": total, "days": days_out,
+    }
+
+
+def _bangumi_rank(ad, day: int = 3, season_type: int = 1, limit: int = 50) -> dict:
+    """番剧排行榜（匿名可用）。"""
+    d = _num(day) or 3
+    st = _num(season_type) or 1
+    lim = max(1, min(100, _num(limit) or 50))
+    resp = client.get_json(
+        f"{client.API}/pgc/season/rank/web/list?day={d}&season_type={st}", ad.cookie)
+    lst = (resp.get("data") or {}).get("list") or []
+    items = []
+    for s in lst[:lim]:
+        if not isinstance(s, dict):
+            continue
+        rating = s.get("rating")
+        score = rating.get("score") if isinstance(rating, dict) else rating
+        new_ep = s.get("new_ep")
+        sid = s.get("season_id")
+        items.append({
+            "rank": _num(s.get("rank")),
+            "season_id": _num(sid),
+            "title": _clean(s.get("title")),
+            "cover": s.get("cover"),
+            "rating": score,
+            "new_ep": (new_ep.get("desc") if isinstance(new_ep, dict) else new_ep),
+            "desc": _clean(s.get("desc")),
+            "badge": s.get("badge"),
+            "stats": s.get("stat") or {},
+            "url": _fix_url(s.get("url")) or (
+                f"https://www.bilibili.com/bangumi/play/ss{sid}" if sid else None),
+        })
+    return {
+        "platform": ad.name, "day": d, "season_type": st,
+        "type_text": _TIMELINE_TYPES.get(st), "count": len(items), "items": items,
+    }
+
+
+# ───────────────────────── 用户专栏 / 收藏夹列表 ─────────────────────────
+
+def _user_articles(ad, mid, page: int = 1, page_size: int = 20) -> dict:
+    """UP主专栏 / 笔记列表（匿名可用）。"""
+    m = _num(mid)
+    if not m:
+        raise client.BiliError(f"mid 无效：{mid}", kind="not_found")
+    pn = max(1, _num(page) or 1)
+    ps = max(1, min(50, _num(page_size) or 20))
+    d = client.get_json(
+        f"{client.API}/x/space/article?mid={m}&pn={pn}&ps={ps}", ad.cookie).get("data") or {}
+    items = []
+    for a in d.get("articles") or []:
+        if not isinstance(a, dict):
+            continue
+        aid = _num(a.get("id"))
+        author = a.get("author") or {}
+        cat = a.get("category")
+        items.append({
+            "id": aid,
+            "title": _clean(a.get("title")),
+            "summary": _clean(a.get("summary")),
+            "banner": a.get("banner_url"),
+            "category": cat.get("name") if isinstance(cat, dict) else None,
+            "author": author.get("name"),
+            "mid": _num(author.get("mid")),
+            "published_at": _time(a.get("pub_time") or a.get("publish_time") or a.get("ctime")),
+            "url": f"https://www.bilibili.com/read/cv{aid}" if aid else None,
+        })
+    return {
+        "platform": ad.name, "mid": m, "page": pn, "page_size": ps,
+        "total": _num(d.get("count")), "count": len(items), "items": items,
+    }
+
+
+def _user_fav_folders(ad, up_mid, page: int = 1, page_size: int = 20) -> dict:
+    """UP主公开收藏夹列表（匿名可用）。"""
+    m = _num(up_mid)
+    if not m:
+        raise client.BiliError(f"up_mid 无效：{up_mid}", kind="not_found")
+    pn = max(1, _num(page) or 1)
+    ps = max(1, min(50, _num(page_size) or 20))
+    d = client.get_json(
+        f"{client.API}/x/v3/fav/folder/created/list?up_mid={m}&pn={pn}&ps={ps}",
+        ad.cookie).get("data") or {}
+    items = []
+    for f in d.get("list") or []:
+        if not isinstance(f, dict):
+            continue
+        fid = _num(f.get("id") or f.get("fid"))
+        upper = f.get("upper") or {}
+        items.append({
+            "id": fid,
+            "fid": _num(f.get("fid")),
+            "title": _clean(f.get("title")),
+            "owner": {"mid": _num(upper.get("mid")) or m, "name": upper.get("name")},
+            "media_count": _num(f.get("media_count")),
+            "intro": _clean(f.get("intro")),
+            "cover": f.get("cover"),
+            "is_top": bool(f.get("is_top")),
+            "created_at": _time(f.get("ctime")),
+            "updated_at": _time(f.get("mtime")),
+            "url": (f"https://space.bilibili.com/{m}/favlist?fid={fid}" if fid else None),
+        })
+    return {
+        "platform": ad.name, "mid": m, "page": pn, "page_size": ps,
+        "total": _num(d.get("count")), "has_more": bool(d.get("has_more")),
+        "count": len(items), "items": items,
+    }
+
+
+# ───────────────────────── 直播首页房间 ─────────────────────────
+
+
+def _live_rooms(ad, limit: int = 20) -> dict:
+    """直播首页房间列表（按分区聚合的推荐房间，匿名可用）。"""
+    lim = max(1, min(50, _num(limit) or 20))
+    d = client.get_json(
+        f"{LIVE_API}/xlive/web-interface/v1/index/getList?platform=web",
+        ad.cookie).get("data") or {}
+    if not d:
+        raise client.BiliError("直播首页列表为空", kind="not_found")
+    sources = []
+    for mod in d.get("room_list") or []:
+        if isinstance(mod, dict):
+            sources.extend(mod.get("list") or [])
+    sources.extend(d.get("recommend_room_list") or [])
+    items, seen = [], set()
+    for r in sources:
+        if not isinstance(r, dict):
+            continue
+        rid = _num(r.get("roomid"))
+        if not rid or rid in seen:
+            continue
+        seen.add(rid)
+        items.append({
+            "room_id": rid,
+            "title": _clean(r.get("title")),
+            "uname": r.get("uname"),
+            "cover": r.get("cover"),
+            "online": _num(r.get("online")),
+            "area": r.get("area_v2_name"),
+            "parent_area": r.get("area_v2_parent_name"),
+            "url": f"https://live.bilibili.com/{rid}",
+        })
+        if len(items) >= lim:
+            break
+    return {"platform": ad.name, "count": len(items), "items": items}
+
+
+# ───────────────────────── 专栏排行 / 每周热门系列 / 首页推荐 ─────────────────────────
+
+def _article_rank(ad, limit: int = 20) -> dict:
+    """专栏排行榜（匿名可用）：接口无参数，返回当前整张榜单。"""
+    lim = max(1, min(200, _num(limit) or 20))
+    raw = client.get_json(f"{client.API}/x/article/rank/list", ad.cookie).get("data") or []
+    if isinstance(raw, dict):
+        raw = raw.get("list") or []
+    if not raw:
+        raise client.BiliError("专栏排行榜为空", kind="not_found")
+    items = []
+    for i, a in enumerate(raw[:lim], 1):
+        if not isinstance(a, dict):
+            continue
+        aid = _num(a.get("id"))
+        author = a.get("author") or {}
+        cat = a.get("category") or {}
+        stats = a.get("stats") or {}
+        images = a.get("image_urls") or []
+        items.append({
+            "rank": i,
+            "id": f"cv{aid}" if aid else None,
+            "aid": aid,
+            "title": _clean(a.get("title")),
+            "summary": _short(_clean(a.get("summary")), 200),
+            "author": author.get("name") if isinstance(author, dict) else None,
+            "mid": _num(author.get("mid")) if isinstance(author, dict) else None,
+            "category": cat.get("name") if isinstance(cat, dict) else None,
+            "cover": a.get("banner_url") or (images[0] if images else None),
+            "published_at": _time(a.get("publish_time") or a.get("ctime")),
+            "words": _num(a.get("words")),
+            "stats": {
+                "view": _num(stats.get("view")),
+                "like": _num(stats.get("like")),
+                "coin": _num(stats.get("coin")),
+                "favorite": _num(stats.get("favorite")),
+                "reply": _num(stats.get("reply")),
+                "share": _num(stats.get("share")),
+            },
+            "url": f"https://www.bilibili.com/read/cv{aid}" if aid else None,
+        })
+    return {
+        "platform": ad.name, "total": len(raw), "count": len(items), "items": items,
+    }
+
+
+def _popular_series(ad, limit: int = 20) -> dict:
+    """每周热门系列（每周必看）：按期数列出主题与期号（匿名可用）。"""
+    lim = max(1, min(100, _num(limit) or 20))
+    d = client.get_json(
+        f"{client.API}/x/web-interface/popular/series/list", ad.cookie).get("data") or {}
+    raw = d.get("list") or []
+    if not raw:
+        raise client.BiliError("每周热门系列列表为空", kind="not_found")
+    items = []
+    for s in raw[:lim]:
+        if not isinstance(s, dict):
+            continue
+        num = _num(s.get("number"))
+        items.append({
+            "number": num,
+            "name": _clean(s.get("name")),
+            "subject": _clean(s.get("subject")),
+            "status": _num(s.get("status")),
+            "url": f"https://www.bilibili.com/v/popular/series?num={num}" if num else None,
+        })
+    return {
+        "platform": ad.name, "total": len(raw), "count": len(items), "items": items,
+    }
+
+
+def _home_feed(ad, limit: int = 10) -> dict:
+    """首页推荐流（匿名可用；每次返回会变化，只能当当下快照）。"""
+    lim = max(1, min(30, _num(limit) or 10))
+    d = client.get_json(
+        f"{client.API}/x/web-interface/wbi/index/top/feed/rcmd"
+        f"?ps={lim}&fresh_type=3&version=1", ad.cookie).get("data") or {}
+    raw = d.get("item") or []
+    if not raw:
+        raise client.BiliError("首页推荐为空", kind="not_found")
+    items = []
+    for v in raw[:lim]:
+        if not isinstance(v, dict):
+            continue
+        owner = v.get("owner") or {}
+        st = v.get("stat") or {}
+        bv = v.get("bvid") or ""
+        reason = v.get("rcmd_reason")
+        if isinstance(reason, dict):
+            reason = reason.get("content") or reason.get("text")
+        items.append({
+            "id": bv or None,
+            "aid": _num(v.get("id")),
+            "title": _clean(v.get("title")),
+            "author": owner.get("name"),
+            "mid": _num(owner.get("mid")),
+            "url": _fix_url(v.get("uri")) or (
+                f"https://www.bilibili.com/video/{bv}" if bv else None),
+            "cover": v.get("pic"),
+            "duration": _num(v.get("duration")),
+            "duration_hms": _dur(v.get("duration")),
+            "pubdate": _time(v.get("pubdate")),
+            "goto": v.get("goto"),
+            "reason": _clean(reason) if reason else None,
+            "stats": {
+                "view": _num(st.get("view")),
+                "like": _num(st.get("like")),
+                "danmaku": _num(st.get("danmaku")),
+                "vt": _num(st.get("vt")),
+            },
+        })
+    return {"platform": ad.name, "count": len(items), "items": items}
+
+
 CAPABILITIES: list[Capability] = [
     Capability(
         name="ranking",
@@ -505,6 +818,78 @@ CAPABILITIES: list[Capability] = [
             param("offset", str, default="", help="翻页游标，空串=第一页"),
             param("limit", int, default=20, help="最多返回条数"),
         ),
+        auth=False,
+    ),
+    Capability(
+        name="bangumi_timeline",
+        summary="番剧时间表：按日期列出每天更新与开播的番剧",
+        handler=_bangumi_timeline,
+        params=(
+            param("types", int, default=1, help="1=番剧 2=国创 3=电影 4=电视剧 5=纪录片 6=动画"),
+            param("before", int, default=3, help="往前看几天（0~10）"),
+            param("after", int, default=3, help="往后看几天（0~10）"),
+        ),
+        auth=False,
+    ),
+    Capability(
+        name="bangumi_rank",
+        summary="番剧排行榜：按榜单周期与类型看排名、评分与新集",
+        handler=_bangumi_rank,
+        params=(
+            param("day", int, default=3, help="榜单周期：1=日榜 3=三日榜 7=周榜"),
+            param("season_type", int, default=1, help="1=番剧 2=国创 3=电影 4=电视剧 5=纪录片"),
+            param("limit", int, default=50, help="最多返回条数（上限 100）"),
+        ),
+        auth=False,
+    ),
+    Capability(
+        name="user_articles",
+        summary="UP主专栏 / 笔记列表（标题 / 摘要 / 作者 / 链接）",
+        handler=_user_articles,
+        params=(
+            param("mid", int, required=True, help="UP主 mid"),
+            param("page", int, default=1, help="页码，从 1 开始"),
+            param("page_size", int, default=20, help="每页条数（上限 50）"),
+        ),
+        auth=False,
+    ),
+    Capability(
+        name="user_fav_folders",
+        summary="UP主公开收藏夹列表（夹名 / 条目数 / 创建时间）",
+        handler=_user_fav_folders,
+        params=(
+            param("up_mid", int, required=True, help="UP主 mid"),
+            param("page", int, default=1, help="页码，从 1 开始"),
+            param("page_size", int, default=20, help="每页条数（上限 50）"),
+        ),
+        auth=False,
+    ),
+    Capability(
+        name="live_rooms",
+        summary="直播首页房间列表（分区推荐、人气、区名）",
+        handler=_live_rooms,
+        params=(param("limit", int, default=20, help="最多返回条数（上限 50）"),),
+        auth=False,
+    ),
+    Capability(
+        name="article_rank",
+        summary="专栏排行榜：按排名列出热门专栏（标题 / 作者 / 数据）",
+        handler=_article_rank,
+        params=(param("limit", int, default=20, help="最多返回条数（上限 200）"),),
+        auth=False,
+    ),
+    Capability(
+        name="popular_series",
+        summary="每周热门系列：按周列出往期期号与主题",
+        handler=_popular_series,
+        params=(param("limit", int, default=20, help="最多返回条数（上限 100）"),),
+        auth=False,
+    ),
+    Capability(
+        name="home_feed",
+        summary="首页推荐：当前首页推荐流的视频（每次结果不同）",
+        handler=_home_feed,
+        params=(param("limit", int, default=10, help="最多返回条数（上限 30）"),),
         auth=False,
     ),
 ]

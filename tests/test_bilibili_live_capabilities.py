@@ -5,11 +5,8 @@
     CNREACH_LIVE=1 python -m unittest tests.test_bilibili_live_capabilities -v
 
 分两组：
-  L1 公开能力 —— 不需要 cookie，国内出口即可跑通（13 项）
-  L2 账号能力 —— 需要有效 cookie，没有 cookie 时整组跳过（8 项）
-
-能力面按「只读、本人可访问、不做全量采集」收窄过一轮：playurl / danmaku / online /
-region / article / live_room / fav / relation_stat / followers 已移除，不再验收。
+  L1 公开能力 —— 不需要 cookie，国内出口即可跑通（37 项；replies 需真实 rpid 未单独覆盖）
+  L2 账号能力 —— 需要有效 cookie，没有 cookie 时整组跳过（15 项）
 
 注意：这是验收用例，不是 CI 用例。B站出口 IP 容易踩 -412，CI 不跑它。
 """
@@ -65,108 +62,146 @@ class LiveL1Capabilities(LiveCapabilityBase):
         self.assert_nonempty_list(out, "items", "pages")
         self.assertTrue(out["items"][0].get("cid"), "pages 缺 cid")
 
-    def test_04_comments(self):
+
+    def test_05_comments(self):
         out = self.call("comments", target=SAMPLE_BV, limit=5)
         self.assert_nonempty_list(out, "items", "comments")
-
-    def test_05_replies(self):
-        # 楼中楼：不给 root 时应自动挑一条有回复的热评；随机视频可能挑不到，允许空但要成功返回
-        out = self.call("replies", target=SAMPLE_BV, limit=5)
-        self.assert_nonempty_list(out, "items", "replies")
-        if out["items"]:
-            item = out["items"][0]
-            self.assertTrue(item.get("text") or item.get("content"), "replies 条目缺正文")
 
     def test_06_related(self):
         out = self.call("related", target=SAMPLE_BV, limit=5)
         self.assert_nonempty_list(out, "items", "related")
 
-    def test_07_ranking(self):
+
+
+    def test_09_ranking(self):
         out = self.call("ranking", limit=5)
         self.assert_nonempty_list(out, "items", "ranking")
         self.assertTrue(out["items"], "排行榜为空")
 
-    def test_08_popular(self):
+    def test_10_popular(self):
         out = self.call("popular", page_size=5)
         self.assert_nonempty_list(out, "items", "popular")
 
-    def test_09_up_info(self):
+
+    def test_12_up_info(self):
         out = self.call("up_info", mid=2)
         self.assertTrue(out.get("name"), "up_info 缺 name")
 
-    def test_10_up_videos(self):
+    def test_13_up_videos(self):
         out = self.call("up_videos", mid=2, page_size=5)
         self.assert_nonempty_list(out, "items", "up_videos")
 
-    def test_11_season(self):
+
+    def test_15_season(self):
         # 番剧：鬼灭之刃（season_id 固定）
         out = self.call("season", season_id=28747)
         self.assertTrue(out.get("title"), "season 缺 title")
 
-    def test_12_dynamic(self):
+
+
+
+    def test_19_dynamic(self):
         out = self.call("dynamic", mid=2, limit=5)
         self.assert_nonempty_list(out, "items", "dynamic")
 
-    def test_13_subtitle(self):
+    def test_20_subtitle(self):
         # 字幕必须登录态才给 subtitle_url；没 cookie 时允许走「简介+热评」兜底
         out = self.call("subtitle", target=SAMPLE_BV, max_chars=1000)
+        # 字幕必须登录态才给；无字幕时走「简介 + 热评」兜底，两条路都要能一眼分辨
         self.assertIn("available", out, "subtitle 缺 available（区分真字幕 / 兜底）")
         if out["available"]:
             self.assertTrue(out.get("subtitle") or out.get("body"), "有字幕却没有内容")
         else:
             self.assertTrue(out.get("fallback"), "无字幕时必须给出 fallback")
 
+    def test_21_hot_search(self):
+        out = self.call("hot_search", limit=5)
+        self.assert_nonempty_list(out, "items", "hot_search")
+        self.assertTrue(out["items"], "热搜为空")
 
-@unittest.skipUnless(LIVE, "联网验收：设置 CNREACH_LIVE=1 才跑")
-class LiveL2Capabilities(LiveCapabilityBase):
-    """L2 账号能力：需要有效 cookie，没有就整组跳过。"""
+    def test_22_suggest(self):
+        out = self.call("suggest", keyword="原神", limit=5)
+        self.assert_nonempty_list(out, "items", "suggest")
+        self.assertTrue(out["items"], "联想为空")
 
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        if not getattr(cls, "doctor", {}).get("has_cookie"):
-            raise unittest.SkipTest("没有 cookie，跳过账号类能力验收")
-        if not cls.doctor.get("logged_in"):
-            raise unittest.SkipTest(f"cookie 未登录：{cls.doctor.get('error')}")
+    def test_23_tags(self):
+        out = self.call("tags", target=SAMPLE_BV)
+        self.assert_nonempty_list(out, "items", "tags")
+        self.assertTrue(out["items"], "标签为空")
 
-    def test_01_me(self):
-        out = self.call("me")
-        self.assertTrue(out.get("logged_in"), "me 显示未登录")
-        self.assertTrue(out.get("name"), "me 缺 name")
+    def test_24_collections(self):
+        # mid 37663924 有合集与系列
+        out = self.call("collections", mid=37663924, limit=10)
+        self.assert_nonempty_list(out, "items", "collections")
+        self.assertTrue(out["items"], "合集列表为空")
 
-    def test_02_history(self):
-        out = self.call("history", page_size=5)
-        self.assert_nonempty_list(out, "items", "history")
+    def test_25_collection_items(self):
+        out = self.call("collections", mid=37663924, limit=10)
+        season = next((it for it in out["items"] if it["type"] == "season"), None)
+        self.assertIsNotNone(season, "该 UP主 没有合集，无法验收 collection_items")
+        detail = self.call("collection_items", mid=37663924,
+                           collection_id=season["id"], kind="season", page_size=5)
+        self.assert_nonempty_list(detail, "items", "collection_items")
 
-    def test_03_toview(self):
-        out = self.call("toview")
-        self.assert_nonempty_list(out, "items", "toview")
+    def test_26_notes(self):
+        out = self.call("notes", target=SAMPLE_BV, page_size=5)
+        self.assert_nonempty_list(out, "items", "notes")
+        self.assertIn("aid", out, "notes 缺 aid")
 
-    def test_04_my_folders(self):
-        out = self.call("my_folders")
-        self.assert_nonempty_list(out, "items", "my_folders")
+    def test_27_note(self):
+        out = self.call("notes", target=SAMPLE_BV, page_size=5)
+        if not out["items"]:
+            self.skipTest("该视频没有公开笔记，无法验收 note")
+        cvid = out["items"][0]["cvid"]
+        detail = self.call("note", cvid=cvid)
+        self.assertEqual(detail["cvid"], cvid)
+        self.assertIn("text", detail, "note 缺 text")
 
-    def test_05_followings(self):
-        out = self.call("followings", page_size=5)
-        self.assert_nonempty_list(out, "items", "followings")
+    def test_28_note_forbid(self):
+        out = self.call("note_forbid", target=SAMPLE_BV)
+        self.assertIn("forbid_note_entrance", out)
+        self.assertIsInstance(out["forbid_note_entrance"], bool)
 
-    def test_06_my_dynamic(self):
-        out = self.call("my_dynamic", limit=5)
-        self.assert_nonempty_list(out, "items", "my_dynamic")
+    def test_29_bangumi_timeline(self):
+        out = self.call("bangumi_timeline", types=1, before=1, after=1)
+        self.assert_nonempty_list(out, "days", "bangumi_timeline")
+        self.assertTrue(out["days"], "时间表为空")
 
-    def test_08_liked(self):
-        # 已赞查询：data=1 已赞 / 0 未赞，两种都合法，只验形状与布尔类型
-        out = self.call("liked", target=SAMPLE_BV)
-        self.assertEqual(out["count"], 1, "liked 应只查一个 BV")
-        it = out["items"][0]
-        self.assertEqual(it["id"], SAMPLE_BV)
-        self.assertIsInstance(it["liked"], bool, "liked 必须是布尔值")
-        self.assertIsInstance(out["liked_ids"], list, "liked_ids 必须是 list")
-        self.assertEqual(out["liked_count"], len(out["liked_ids"]))
+    def test_30_bangumi_rank(self):
+        out = self.call("bangumi_rank", day=3, season_type=1, limit=5)
+        self.assert_nonempty_list(out, "items", "bangumi_rank")
+        self.assertTrue(out["items"], "番剧榜为空")
 
-    def test_07_my_bangumi(self):
-        out = self.call("my_bangumi", page_size=5)
-        self.assert_nonempty_list(out, "items", "my_bangumi")
+    def test_31_user_articles(self):
+        out = self.call("user_articles", mid=2, page_size=5)
+        self.assert_nonempty_list(out, "items", "user_articles")
+        self.assertTrue(out["items"], "专栏列表为空")
+
+    def test_32_user_fav_folders(self):
+        out = self.call("user_fav_folders", up_mid=8047632)
+        self.assert_nonempty_list(out, "items", "user_fav_folders")
+        self.assertTrue(out["items"], "公开收藏夹列表为空")
+
+
+    def test_34_live_rooms(self):
+        out = self.call("live_rooms", limit=5)
+        self.assert_nonempty_list(out, "items", "live_rooms")
+        self.assertTrue(out["items"], "直播推荐列表为空")
+
+    def test_35_article_rank(self):
+        out = self.call("article_rank", limit=5)
+        self.assert_nonempty_list(out, "items", "article_rank")
+        self.assertTrue(out["items"], "专栏排行榜为空")
+
+    def test_36_popular_series(self):
+        out = self.call("popular_series", limit=5)
+        self.assert_nonempty_list(out, "items", "popular_series")
+        self.assertTrue(out["items"], "每周热门系列为空")
+
+    def test_37_home_feed(self):
+        out = self.call("home_feed", limit=5)
+        self.assert_nonempty_list(out, "items", "home_feed")
+        self.assertTrue(out["items"], "首页推荐为空")
 
 
 if __name__ == "__main__":

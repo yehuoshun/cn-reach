@@ -165,11 +165,18 @@ class SearchTest(unittest.TestCase):
     ]}}
 
     def test_search_normalizes_and_limits(self):
-        with mock.patch.object(A, "wbi_mix", return_value="m"), \
-             mock.patch.object(A, "wbi_query", return_value="q=1"), \
-             mock.patch.object(A, "get_json", return_value=self.RAW):
+        calls = []
+        def fake_get(url, cookie="", **kw):
+            calls.append(url)
+            return self.RAW
+        with mock.patch.object(A, "get_json", side_effect=fake_get):
             out = BilibiliAdapter(cookie="").search("爱莉希雅", limit=1)
+        self.assertIn("/x/web-interface/search/type", calls[0])
+        self.assertNotIn("wbi", calls[0])
+        self.assertIn("search_type=video", calls[0])
+        self.assertIn("order=totalrank", calls[0])
         self.assertEqual(out["count"], 1)
+        self.assertEqual(out["search_type"], "video")
         it = out["items"][0]
         self.assertEqual(it["id"], "BV1aaa")
         self.assertEqual(it["title"], "爱莉希雅")           # HTML 标签被清掉
@@ -177,11 +184,79 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(it["pubdate"], "2023-11-15")
 
     def test_search_no_result_raises(self):
-        with mock.patch.object(A, "wbi_mix", return_value="m"), \
-             mock.patch.object(A, "wbi_query", return_value="q=1"), \
-             mock.patch.object(A, "get_json", return_value={"data": {"result": None}}):
-            with self.assertRaises(C.BiliError):
+        with mock.patch.object(A, "get_json", return_value={"data": {"result": None}}):
+            with self.assertRaises(C.BiliError) as cm:
                 BilibiliAdapter(cookie="").search("x")
+        self.assertEqual(cm.exception.kind, "not_found")
+
+    def test_search_user_type(self):
+        payload = {"data": {"result": [
+            {"mid": 9, "uname": "<em>UP</em>主", "usign": "签名", "fans": 5,
+             "videos": 2, "level": 3, "room_id": 100, "is_live": True,
+             "upic": "u.jpg"},
+        ]}}
+        calls = []
+        def fake_get(url, cookie="", **kw):
+            calls.append(url)
+            return payload
+        with mock.patch.object(A, "get_json", side_effect=fake_get):
+            out = BilibiliAdapter(cookie="").search("UP", search_type="user")
+        self.assertIn("search_type=bili_user", calls[0])
+        self.assertEqual(out["search_type"], "user")
+        it = out["items"][0]
+        self.assertEqual((it["id"], it["title"]), (9, "UP主"))
+        self.assertEqual(it["url"], "https://space.bilibili.com/9")
+        self.assertTrue(it["live"])
+
+    def test_search_live_dict_buckets(self):
+        payload = {"data": {"result": {
+            "live_room": [{"roomid": 5, "title": "直播间", "uname": "主播", "uid": 7,
+                           "online": 9, "cover": "c.jpg", "cate_name": "游戏"}],
+            "live_user": [{"uid": 8, "uname": "主播二", "roomid": 6, "is_live": False,
+                           "uface": "f.jpg", "cate_name": "娱乐"}],
+        }}}
+        with mock.patch.object(A, "get_json", return_value=payload):
+            out = BilibiliAdapter(cookie="").search("直播", search_type="live")
+        self.assertEqual(out["count"], 2)
+        by_id = {it["id"]: it for it in out["items"]}
+        self.assertEqual(by_id[5]["url"], "https://live.bilibili.com/5")
+        self.assertEqual(by_id[5]["online"], 9)
+        self.assertEqual(by_id[8]["area"], "娱乐")
+        self.assertEqual(by_id[8]["live"], False)
+
+    def test_search_article_and_bangumi(self):
+        article = {"data": {"result": [{"id": 42, "title": "<em>专栏</em>", "author": "a",
+                                        "desc": "d", "pub_time": 1793563792, "view": 7,
+                                        "like": 3, "reply": 1, "category_name": "科技",
+                                        "image_urls": ["i.jpg"]}]}}
+        with mock.patch.object(A, "get_json", return_value=article):
+            out = BilibiliAdapter(cookie="").search("专栏", search_type="article")
+        it = out["items"][0]
+        self.assertEqual(it["url"], "https://www.bilibili.com/read/cv42")
+        self.assertEqual(it["cover"], "i.jpg")
+        self.assertEqual(it["category"], "科技")
+
+        bangumi = {"data": {"result": [{"season_id": 88, "media_id": 99, "title": "<em>番</em>",
+                                        "cover": "c", "desc": "d", "pubtime": 1793563792,
+                                        "season_type_name": "番剧", "goto_url": "g",
+                                        "media_score": {"score": "9.1"},
+                                        "ep_size": 12, "index_show": "全12话"}]}}
+        with mock.patch.object(A, "get_json", return_value=bangumi):
+            out = BilibiliAdapter(cookie="").search("番", search_type="bangumi")
+        self.assertEqual(out["search_type"], "bangumi")
+        it = out["items"][0]
+        self.assertEqual((it["id"], it["title"]), (88, "番"))
+        self.assertEqual(it["media_score"], "9.1")
+        self.assertEqual(it["url"], "g")
+
+        with mock.patch.object(A, "get_json", return_value=bangumi):
+            out = BilibiliAdapter(cookie="").search("电影", search_type="movie")
+        self.assertEqual(out["search_type"], "movie")
+
+    def test_search_unknown_type_raises(self):
+        with self.assertRaises(C.BiliError) as cm:
+            BilibiliAdapter(cookie="").search("x", search_type="topic")
+        self.assertEqual(cm.exception.kind, "api")
 
 
 class VideoTest(unittest.TestCase):

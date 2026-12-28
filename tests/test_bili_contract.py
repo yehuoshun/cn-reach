@@ -85,18 +85,6 @@ class CatalogContractTest(unittest.TestCase):
 
 
 class AuthContractTest(unittest.TestCase):
-    def test_auth_capabilities_refuse_without_cookie(self):
-        auth_caps = [c for c in CAPABILITIES.values() if c.auth]
-        self.assertTrue(auth_caps, "至少应该有一个需要登录态的能力")
-        for cap in auth_caps:
-            with self.subTest(cap=cap.name):
-                with mock.patch.object(client, "get_json") as get_json, \
-                     mock.patch.object(client, "wbi_get") as wbi_get:
-                    with self.assertRaises(client.BiliError) as cm:
-                        BilibiliAdapter(cookie="").call(cap.name)
-                self.assertEqual(cm.exception.kind, "auth")
-                get_json.assert_not_called()
-                wbi_get.assert_not_called()
 
     def test_public_capabilities_do_not_require_cookie(self):
         """反过来：auth=False 的能力不该因为没 cookie 就被 auth 拦下。

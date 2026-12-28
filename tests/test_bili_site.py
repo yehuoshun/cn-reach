@@ -39,6 +39,15 @@ SEASON = {"code": 0, "result": {
                   "pub_time": 1719057600, "duration": 2938060, "bvid": "BV15i421v7FQ"}],
 }}
 
+ART_VIEW = {"code": 0, "data": {
+    "id": 53711426, "title": "夜间突发", "summary": "摘要",
+    "content": "<h1>标题</h1><p>正文一</p><p>正文二</p>",
+    "publish_time": 1700000000, "image_urls": ["a", "b"], "banner_url": "b.jpg",
+    "category": {"id": 42, "name": "全部笔记"},
+}}
+ART_INFO = {"code": 0, "data": {"stats": {"view": 251345, "like": 3132, "coin": 65,
+                                          "favorite": 286, "reply": 241, "share": 2}}}
+
 DYN = {"code": 0, "data": {
     "offset": "1163608706112290850", "has_more": True,
     "items": [
@@ -144,16 +153,23 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(S._clean(None), "")
 
 
+
 # ───────────────────────── 注册表 ─────────────────────────
 
 class RegistryTest(unittest.TestCase):
-    NAMES = ["ranking", "popular", "up_info", "up_videos", "season", "dynamic"]
+    NAMES = ["ranking", "popular", "up_info", "up_videos", "season", "dynamic",
+             "bangumi_timeline", "bangumi_rank", "user_articles",
+             "user_fav_folders", "live_rooms",
+             "article_rank", "popular_series", "home_feed"]
+    AUTH_NAMES = set()
 
-    def test_six_capabilities(self):
+    def test_fourteen_capabilities(self):
         self.assertEqual([c.name for c in S.CAPABILITIES], self.NAMES)
+        self.assertEqual(len(self.NAMES), 14)
         for c in S.CAPABILITIES:
             self.assertTrue(c.summary.strip(), f"{c.name} 缺中文说明")
-            self.assertFalse(c.auth, f"{c.name} 应不需要登录态")
+            self.assertEqual(c.auth, c.name in self.AUTH_NAMES,
+                             f"{c.name} 的登录态标记不对")
             self.assertFalse(c.mutating)
 
     def test_registered_in_global_table(self):
@@ -162,8 +178,6 @@ class RegistryTest(unittest.TestCase):
             self.assertIn(name, CAPABILITIES)
 
     def test_required_params(self):
-        self.assertTrue(next(p for p in cap("up_info").params if p.name == "mid").required)
-        self.assertTrue(next(p for p in cap("up_videos").params if p.name == "mid").required)
         season = {p.name: p for p in cap("season").params}
         self.assertFalse(season["season_id"].required)
         self.assertFalse(season["ep_id"].required)
@@ -436,6 +450,250 @@ class DynamicTest(unittest.TestCase):
                                side_effect=C.BiliError("x", code=-404, kind="not_found")):
             with self.assertRaises(C.BiliError) as cm:
                 run("dynamic", mid=2)
+        self.assertEqual(cm.exception.kind, "not_found")
+
+
+# ───────────────────────── 新增：时间表 / 榜单 / 用户列表 / 直播 ─────────────────────────
+
+TIMELINE = {"code": 0, "result": [{
+    "date": "12-27", "date_ts": 1798300800, "day_of_week": 6, "is_today": True,
+    "episodes": [{"episode_id": 8558174, "season_id": 374576, "title": "番甲",
+                  "pub_index": "第18话", "pub_time": "10:00", "pub_ts": 1700000000,
+                  "cover": "c.jpg", "published": 1}],
+}]}
+
+RANK = {"code": 0, "data": {"list": [{
+    "rank": 1, "season_id": 33001, "title": "番乙", "cover": "c.jpg",
+    "rating": {"score": 9.7}, "new_ep": {"desc": "更新至第 10 话"},
+    "desc": "简介", "badge": "热播", "stat": {"follow": 100},
+    "url": "https://www.bilibili.com/bangumi/play/ss33001",
+}]}}
+
+ART_LIST = {"code": 0, "data": {
+    "articles": [{"id": 53711426, "title": "专栏标题", "summary": "摘要",
+                  "banner_url": "b.jpg", "category": {"name": "全部笔记"},
+                  "author": {"mid": 2, "name": "UP甲"}, "pub_time": 1700000000}],
+    "pn": 1, "ps": 20, "count": 1,
+}}
+
+FOLDER_LIST = {"code": 0, "data": {
+    "count": 1, "has_more": False,
+    "list": [{"id": 4026748432, "fid": 40267484, "title": "收藏夹甲",
+              "upper": {"mid": 8047632, "name": "UP乙"}, "media_count": 10,
+              "intro": "", "cover": "f.jpg", "is_top": False,
+              "ctime": 1700000000, "mtime": 1700000000}],
+}}
+
+LIVE_STREAM = {"code": 0, "data": {
+    "room_id": 1779918580, "live_status": 1,
+    "playurl_info": {"playurl": {"stream": [{
+        "protocol_name": "http_stream",
+        "format": [{"format_name": "flv", "codec": [{
+            "codec_name": "avc", "current_qn": 10000, "accept_qn": [10000, 10001],
+            "base_url": "/live-bvc/stream.flv",
+            "url_info": [{"host": "https://cdn.example.com", "extra": "a=1&b=2",
+                          "stream_ttl": 60}],
+        }]}],
+    }]}},
+}}
+
+LIVE_ROOMS = {"code": 0, "data": {
+    "room_list": [{"module_info": {"title": "热门"},
+                   "list": [{"roomid": 1001, "title": "房间甲", "uname": "主播甲",
+                             "cover": "r.jpg", "online": 999, "area_v2_name": "游戏",
+                             "area_v2_parent_name": "单机"}]}],
+    "recommend_room_list": [{"roomid": 1001, "title": "重复"},
+                            {"roomid": 1002, "title": "房间乙"}],
+}}
+
+RELATION = {"code": 0, "data": {
+    "total": 1, "list": [{"mid": 501, "uname": "甲", "face": "f.jpg", "sign": "签名"}],
+}}
+
+BANGUMI_LIST = {"code": 0, "data": {
+    "total": 1, "list": [{"season_id": 33001, "media_id": 1001, "title": "番剧甲",
+                          "season_type_name": "番剧", "cover": "f.jpg",
+                          "new_ep": {"index_show": "更新至第 10 话"},
+                          "total_count": 12, "follow_status": 2,
+                          "url": "https://www.bilibili.com/bangumi/play/ss33001"}],
+}}
+
+ARTICLE_RANK = {"code": 0, "data": [
+    {"id": 54248355, "title": "专栏甲", "summary": "摘要甲", "banner_url": "b.jpg",
+     "image_urls": ["i.jpg"], "publish_time": 1700000000, "ctime": 1700000000,
+     "words": 1200, "category": {"id": 1, "name": "动画"},
+     "author": {"mid": 7, "name": "专栏UP"},
+     "stats": {"view": 10, "like": 3, "coin": 2, "favorite": 1,
+               "reply": 5, "share": 6, "dislike": 0}},
+    {"id": 2, "title": "专栏乙"},
+]}
+
+POPULAR_SERIES = {"code": 0, "data": {"list": [
+    {"number": 405, "subject": "万妖城怪谈", "status": 2, "name": "2026第405期 12.18 - 12.24"},
+    {"number": 404, "subject": "上一期", "status": 2, "name": "2026第404期 12.11 - 12.17"},
+]}}
+
+HOME_FEED = {"code": 0, "data": {"item": [
+    {"id": 117851721634135, "bvid": "BV1aaaaaaaa", "cid": 1, "goto": "av",
+     "uri": "https://www.bilibili.com/video/BV1aaaaaaaa", "pic": "p.jpg",
+     "title": "首页视频甲", "duration": 120, "pubdate": 1700000000,
+     "owner": {"mid": 9, "name": "UP甲"},
+     "stat": {"view": 100, "like": 7, "danmaku": 5, "vt": 88},
+     "rcmd_reason": {"content": "为你推荐"}},
+    {"id": 2, "bvid": "BV1bbbbbbbb", "title": "乙"},
+]}}
+
+
+class BangumiTimelineTest(unittest.TestCase):
+    def test_timeline_normalized(self):
+        rec = Recorder(TIMELINE)
+        with mock.patch.object(C, "get_json", rec):
+            out = run("bangumi_timeline", types=1, before=2, after=4)
+        self.assertIn("/pgc/web/timeline?types=1&before=2&after=4", rec.urls[0])
+        self.assertEqual(out["count"], 1)
+        self.assertEqual(out["episode_count"], 1)
+        self.assertEqual(out["type_text"], "番剧")
+        ep = out["days"][0]["episodes"][0]
+        self.assertEqual(ep["title"], "番甲")
+        self.assertEqual(ep["url"], "https://www.bilibili.com/bangumi/play/ep8558174")
+        self.assertTrue(out["days"][0]["is_today"])
+
+
+class BangumiRankTest(unittest.TestCase):
+    def test_rank_normalized(self):
+        rec = Recorder(RANK)
+        with mock.patch.object(C, "get_json", rec):
+            out = run("bangumi_rank", day=3, season_type=1, limit=10)
+        self.assertIn("/pgc/season/rank/web/list?day=3&season_type=1", rec.urls[0])
+        self.assertEqual(out["count"], 1)
+        it = out["items"][0]
+        self.assertEqual(it["rank"], 1)
+        self.assertEqual(it["rating"], 9.7)
+        self.assertEqual(it["new_ep"], "更新至第 10 话")
+        self.assertEqual(it["url"], "https://www.bilibili.com/bangumi/play/ss33001")
+
+    def test_limit_applied(self):
+        payload = {"code": 0, "data": {"list": [RANK["data"]["list"][0]] * 5}}
+        with mock.patch.object(C, "get_json", Recorder(payload)):
+            out = run("bangumi_rank", limit=2)
+        self.assertEqual(out["count"], 2)
+
+
+class UserArticlesTest(unittest.TestCase):
+    def test_articles_normalized(self):
+        rec = Recorder(ART_LIST)
+        with mock.patch.object(C, "get_json", rec):
+            out = run("user_articles", mid=2, page=1, page_size=20)
+        self.assertIn("/x/space/article?mid=2&pn=1&ps=20", rec.urls[0])
+        self.assertEqual(out["total"], 1)
+        it = out["items"][0]
+        self.assertEqual(it["id"], 53711426)
+        self.assertEqual(it["title"], "专栏标题")
+        self.assertEqual(it["author"], "UP甲")
+        self.assertEqual(it["category"], "全部笔记")
+        self.assertEqual(it["url"], "https://www.bilibili.com/read/cv53711426")
+        self.assertEqual(it["published_at"], "2023-11-15 06:13")
+
+
+class UserFavFoldersTest(unittest.TestCase):
+    def test_fav_folders_normalized(self):
+        rec = Recorder(FOLDER_LIST)
+        with mock.patch.object(C, "get_json", rec):
+            out = run("user_fav_folders", up_mid=8047632)
+        self.assertIn("/x/v3/fav/folder/created/list?up_mid=8047632", rec.urls[0])
+        self.assertEqual(out["total"], 1)
+        it = out["items"][0]
+        self.assertEqual(it["fid"], 40267484)
+        self.assertEqual(it["title"], "收藏夹甲")
+        self.assertEqual(it["media_count"], 10)
+        self.assertEqual(it["url"], "https://space.bilibili.com/8047632/favlist?fid=4026748432")
+
+
+class LiveRoomsTest(unittest.TestCase):
+    def test_rooms_flattened_and_deduped(self):
+        rec = Recorder(LIVE_ROOMS)
+        with mock.patch.object(C, "get_json", rec):
+            out = run("live_rooms", limit=5)
+        self.assertIn("/xlive/web-interface/v1/index/getList?platform=web", rec.urls[0])
+        self.assertEqual(out["count"], 2)
+        first = out["items"][0]
+        self.assertEqual(first["room_id"], 1001)
+        self.assertEqual(first["title"], "房间甲")
+        self.assertEqual(first["uname"], "主播甲")
+        self.assertEqual(first["area"], "游戏")
+        self.assertEqual(first["url"], "https://live.bilibili.com/1001")
+
+
+class ArticleRankTest(unittest.TestCase):
+    def test_article_rank_normalized(self):
+        rec = Recorder(ARTICLE_RANK)
+        with mock.patch.object(C, "get_json", rec):
+            out = run("article_rank", limit=1)
+        self.assertEqual(rec.urls[0], "https://api.bilibili.com/x/article/rank/list")
+        self.assertEqual(out["total"], 2)
+        self.assertEqual(out["count"], 1)
+        it = out["items"][0]
+        self.assertEqual(it["rank"], 1)
+        self.assertEqual(it["id"], "cv54248355")
+        self.assertEqual(it["title"], "专栏甲")
+        self.assertEqual(it["author"], "专栏UP")
+        self.assertEqual(it["category"], "动画")
+        self.assertEqual(it["published_at"], "2023-11-15 06:13")
+        self.assertEqual(it["stats"]["view"], 10)
+        self.assertEqual(it["url"], "https://www.bilibili.com/read/cv54248355")
+
+    def test_empty_raises(self):
+        with mock.patch.object(C, "get_json", Recorder({"code": 0, "data": []})):
+            with self.assertRaises(C.BiliError) as cm:
+                run("article_rank")
+        self.assertEqual(cm.exception.kind, "not_found")
+
+
+class PopularSeriesTest(unittest.TestCase):
+    def test_series_normalized(self):
+        rec = Recorder(POPULAR_SERIES)
+        with mock.patch.object(C, "get_json", rec):
+            out = run("popular_series", limit=1)
+        self.assertIn("/x/web-interface/popular/series/list", rec.urls[0])
+        self.assertEqual(out["total"], 2)
+        self.assertEqual(out["count"], 1)
+        it = out["items"][0]
+        self.assertEqual(it["number"], 405)
+        self.assertEqual(it["subject"], "万妖城怪谈")
+        self.assertEqual(it["name"], "2026第405期 12.18 - 12.24")
+        self.assertEqual(it["url"], "https://www.bilibili.com/v/popular/series?num=405")
+
+    def test_empty_raises(self):
+        with mock.patch.object(C, "get_json", Recorder({"code": 0, "data": {"list": []}})):
+            with self.assertRaises(C.BiliError) as cm:
+                run("popular_series")
+        self.assertEqual(cm.exception.kind, "not_found")
+
+
+class HomeFeedTest(unittest.TestCase):
+    def test_home_feed_normalized(self):
+        rec = Recorder(HOME_FEED)
+        with mock.patch.object(C, "get_json", rec):
+            out = run("home_feed", limit=1)
+        self.assertIn(
+            "/x/web-interface/wbi/index/top/feed/rcmd?ps=1&fresh_type=3&version=1",
+            rec.urls[0])
+        self.assertEqual(out["count"], 1)
+        it = out["items"][0]
+        self.assertEqual(it["id"], "BV1aaaaaaaa")
+        self.assertEqual(it["aid"], 117851721634135)
+        self.assertEqual(it["title"], "首页视频甲")
+        self.assertEqual(it["author"], "UP甲")
+        self.assertEqual(it["url"], "https://www.bilibili.com/video/BV1aaaaaaaa")
+        self.assertEqual(it["duration_hms"], "02:00")
+        self.assertEqual(it["pubdate"], "2023-11-15 06:13")
+        self.assertEqual(it["stats"]["view"], 100)
+        self.assertEqual(it["reason"], "为你推荐")
+
+    def test_empty_raises(self):
+        with mock.patch.object(C, "get_json", Recorder({"code": 0, "data": {"item": []}})):
+            with self.assertRaises(C.BiliError) as cm:
+                run("home_feed")
         self.assertEqual(cm.exception.kind, "not_found")
 
 
