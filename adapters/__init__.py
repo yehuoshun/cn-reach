@@ -5,6 +5,7 @@ from importlib import import_module
 # 平台名 -> 模块路径（按需加载，避免没装的依赖炸整个包）
 REGISTRY = {
     "bilibili": "adapters.bilibili.adapter:BilibiliAdapter",
+    "heybox": "adapters.heybox.adapter:HeyBoxAdapter",
 }
 
 
