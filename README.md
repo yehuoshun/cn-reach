@@ -84,7 +84,7 @@ MCP 客户端配置（`command` 指向下载的可执行文件即可，不需要
 `skills/cn-reach/SKILL.md` 是给支持 Agent Skills 的客户端用的 Skill 包：触发条件、常用命令、能力速查，
 完整参数表在 `skills/cn-reach/references/capabilities.md`。
 GitHub Actions（`.github/workflows/build-skill.yml`）打出 `cn-reach-skill.zip`（附同名 `.sha256`），
-与 CLI、MCP 一起发到同一个 `cn-reach vX.Y.Z` GitHub Release；解压后把 `cn-reach/` 放进你的 skills 目录即可。
+与 CLI、MCP 一起发到同一个 `cn-reach vX.Y.Z` GitHub Release。解压后直接是 `SKILL.md` 与 `references/`（无额外顶层目录），放进你的 `skills/cn-reach/` 目录即可。
 
 ---
 
@@ -207,7 +207,7 @@ print(bili.search("原神", limit=5)["items"][0])
 零依赖（标准库 `unittest`），CI 在 push / PR 时跑 **三平台 × 两个 Python 版本**。
 
 ```bash
-# 离线单元测试（mock 掉网络层）—— 199 条（含默认跳过的联网用例）
+# 离线单元测试（mock 掉网络层）—— 200 条（含默认跳过的联网用例）
 python -m unittest discover -s tests -t . -v
 
 # 联网冒烟测试（默认跳过，需本机有效 cookie）—— 5 条

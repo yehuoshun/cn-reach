@@ -1,6 +1,6 @@
 name: build-skill
 
-# 打 cn-reach 的 Agent Skill 包：skills/cn-reach/ → cn-reach-skill.zip
+# 打 cn-reach 的 Agent Skill 包：skills/cn-reach/ → cn-reach-skill.zip（zip 根直接是 SKILL.md + references/）
 # - push main / PR / 手动触发 → Artifacts 里可下载
 # - 推 v* tag 的发布由 release.yml 统一处理（与 CLI、MCP 一起进同一个 cn-reach Release）
 on:
@@ -30,7 +30,7 @@ jobs:
           print("skill frontmatter ok")
           PY
 
-      - name: 打 zip 压缩包（解压后是 cn-reach/SKILL.md + references）
+      - name: 打 zip 压缩包（解压后直接是 SKILL.md + references/，无顶层目录）
         run: |
           python - <<'PY'
           import hashlib, pathlib, zipfile
@@ -40,7 +40,11 @@ jobs:
           with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
               for p in sorted(root.rglob("*")):
                   if p.is_file():
-                      z.write(p, pathlib.Path("cn-reach") / p.relative_to(root))
+                      z.write(p, p.relative_to(root).as_posix())
+          with zipfile.ZipFile(zpath) as z:
+              names = z.namelist()
+              assert "SKILL.md" in names and "references/capabilities.md" in names, names
+              assert not any(n.startswith("cn-reach/") for n in names), names
           digest = hashlib.sha256(zpath.read_bytes()).hexdigest()
           pathlib.Path(str(zpath) + ".sha256").write_text(f"{digest}  {zpath.name}\n", encoding="utf-8")
           print(zpath, zpath.stat().st_size)

@@ -8,6 +8,10 @@
 
 - **Agent Skill 版**：新增 `skills/cn-reach/SKILL.md` 与 `references/capabilities.md`，把 29 项 B站公开只读能力、常用命令和边界说明做成可安装的 Agent Skill；Release 附带 `cn-reach-skill.zip` 与同名 `.zip.sha256`。
 
+### 修复 / Fixes
+
+- `cn-reach-skill.zip` 去掉多余的 `cn-reach/` 顶层目录：解压后直接是 `SKILL.md` 与 `references/capabilities.md`。
+
 ### 工程 / Engineering
 
 - 发版：`.github/workflows/build-skill.yml` 打出 `cn-reach-skill.zip`，与 CLI、MCP 的 6 个 zip 一起发到同一个 `cn-reach v0.1.1` GitHub Release。

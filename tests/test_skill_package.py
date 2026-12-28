@@ -34,6 +34,11 @@ class SkillPackageTest(unittest.TestCase):
         rows = [ln for ln in self.ref.splitlines() if ln.startswith("| `")]
         self.assertEqual(len(rows), 29)
 
+    def test_skill_zip_layout_is_flat(self):
+        wf = (ROOT.parent.parent / ".github" / "workflows" / "build-skill.yml").read_text(encoding="utf-8")
+        self.assertIn('z.write(p, p.relative_to(root).as_posix())', wf)
+        self.assertNotIn('pathlib.Path("cn-reach") / p.relative_to(root)', wf)
+
 
 if __name__ == "__main__":
     unittest.main()
