@@ -1,0 +1,55 @@
+name: build-skill
+
+# 打 cn-reach 的 Agent Skill 包：skills/cn-reach/ → cn-reach-skill.zip
+# - push main / PR / 手动触发 → Artifacts 里可下载
+# - 推 v* tag 的发布由 release.yml 统一处理（与 CLI、MCP 一起进同一个 cn-reach Release）
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  build:
+    name: build (skill)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验 SKILL.md frontmatter
+        run: |
+          python - <<'PY'
+          import pathlib, re
+          text = pathlib.Path("skills/cn-reach/SKILL.md").read_text(encoding="utf-8")
+          m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+          assert m, "SKILL.md 缺少 YAML frontmatter"
+          fm = m.group(1)
+          assert "name: cn-reach" in fm and "description:" in fm
+          print("skill frontmatter ok")
+          PY
+
+      - name: 打 zip 压缩包（解压后是 cn-reach/SKILL.md + references）
+        run: |
+          python - <<'PY'
+          import hashlib, pathlib, zipfile
+          root = pathlib.Path("skills/cn-reach")
+          zpath = pathlib.Path("dist/cn-reach-skill.zip")
+          zpath.parent.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+              for p in sorted(root.rglob("*")):
+                  if p.is_file():
+                      z.write(p, pathlib.Path("cn-reach") / p.relative_to(root))
+          digest = hashlib.sha256(zpath.read_bytes()).hexdigest()
+          pathlib.Path(str(zpath) + ".sha256").write_text(f"{digest}  {zpath.name}\n", encoding="utf-8")
+          print(zpath, zpath.stat().st_size)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cn-reach-skill
+          path: |
+            dist/cn-reach-skill.zip
+            dist/cn-reach-skill.zip.sha256
+          if-no-files-found: error

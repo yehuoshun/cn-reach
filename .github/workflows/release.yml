@@ -1,6 +1,6 @@
 name: release
 
-# 统一版本线：推 v* tag → 构建 CLI + MCP 共 6 个三平台 zip → 发一个 cn-reach vX.Y.Z Release。
+# 统一版本线：推 v* tag → 构建 CLI + MCP 共 6 个三平台 zip + Agent Skill 包 → 发一个 cn-reach vX.Y.Z Release。
 # build-cli.yml / build-mcp.yml 只负责 push main / PR / workflow_dispatch 的 Artifacts 构建。
 on:
   push:
@@ -16,8 +16,11 @@ jobs:
   build-mcp:
     uses: ./.github/workflows/build-mcp.yml
 
+  build-skill:
+    uses: ./.github/workflows/build-skill.yml
+
   release:
-    needs: [build-cli, build-mcp]
+    needs: [build-cli, build-mcp, build-skill]
     runs-on: ubuntu-latest
     permissions:
       contents: write
