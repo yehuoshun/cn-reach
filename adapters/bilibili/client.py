@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -52,7 +53,20 @@ COOKIE_NAMES = ("bilibili_cookies.txt", "bilibili.txt", "bilibili_cookie.txt",
                 "bilibili_credential.txt")
 LEGACY_COOKIE = Path.home() / ".openclaw" / "secrets" / "bilibili-cookies.txt"
 GROUP_DIRS = ("code", "work")
-REPO_ROOT = Path(__file__).resolve().parents[2]  # adapters/bilibili/client.py → 仓库根
+
+
+def _app_root() -> Path:
+    """仓库根（开发态）或可执行文件所在目录（PyInstaller 冻结态）。
+
+    onefile 的 __file__ 落在临时解压目录（_MEIxxxx），不能用来找 config/；
+    冻结后改取可执行文件旁边的目录，凭据放 <exe 同目录>/config/ 即可。
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[2]
+
+
+REPO_ROOT = _app_root()  # adapters/bilibili/client.py → 仓库根
 
 
 def workspace_root() -> Path:

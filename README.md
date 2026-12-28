@@ -44,6 +44,23 @@ Agent 不用关心背后是官方 API、第三方 CLI、浏览器登录态还是
 
 ---
 
+## 获取 CLI
+
+GitHub Actions（`.github/workflows/build-cli.yml`）用 PyInstaller 打三平台单文件 CLI：
+push `main` / PR / 手动触发的产物在该次 run 的 **Artifacts** 里
+（`cn-reach-linux-x86_64` / `cn-reach-windows-x86_64` / `cn-reach-macos-arm64`），
+推 `v*` tag 会同时发布到 GitHub Release。下载即用，不需要 Python：
+
+```bash
+./cn-reach list
+./cn-reach search "关键词" --limit 5
+```
+
+本地也可 `pip install .` 后直接用 `cn-reach` 命令（Python ≥ 3.10，零第三方依赖）。
+打包版凭据优先看 `CNREACH_BILI_COOKIE` / `BILI_COOKIE_FILE` 环境变量，其次看 exe 同目录的 `config/bilibili_cookies.txt`。
+
+---
+
 ## 快速开始
 
 零第三方依赖（纯 Python 标准库，Python ≥ 3.10）。B站部分能力带 Cookie 更稳：

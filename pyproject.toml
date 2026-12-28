@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cn-reach"
+version = "0.1.0"
+description = "给 AI Agent 用的中国平台只读能力路由器"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "yehuoshun" }]
+dependencies = []
+
+[project.optional-dependencies]
+login = ["qrcode[pil]"]
+
+[project.scripts]
+cn-reach = "adapters.bilibili.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/yehuoshun/cn-reach"
+
+[tool.setuptools.packages.find]
+include = ["adapters*"]

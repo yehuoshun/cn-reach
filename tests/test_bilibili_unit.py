@@ -408,6 +408,19 @@ class CookiePathTest(unittest.TestCase):
         self.assertEqual(C.load_cookie(), "")
 
 
+class FrozenRootTest(unittest.TestCase):
+    """PyInstaller 冻结后 __file__ 在 _MEIxxxx 临时目录，要找 exe 所在目录。"""
+
+    def test_frozen_uses_executable_dir(self):
+        exe = Path(tempfile.gettempdir()) / "cn-reach-fake" / "cn-reach.exe"
+        with mock.patch.object(C.sys, "frozen", True, create=True), \
+                mock.patch.object(C.sys, "executable", str(exe)):
+            self.assertEqual(C._app_root(), exe.parent.resolve())
+
+    def test_dev_uses_repo_root(self):
+        self.assertEqual(C._app_root(), Path(C.__file__).resolve().parents[2])
+
+
 class RegistryTest(unittest.TestCase):
     def test_get_adapter(self):
         from adapters import get_adapter, list_adapters
