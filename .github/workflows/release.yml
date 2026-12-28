@@ -76,3 +76,10 @@ jobs:
           tag_name: ${{ github.ref_name }}
           body_path: release-body.md
           files: release-files/*
+
+      # GITHUB_TOKEN 创建的 Release 不会再触发 release 事件工作流；
+      # 按 yehuoshun-notify README「外部 Release 通知」的用法，在同一个 job 里手动 event: release 调。
+      - uses: yehuoshun/yehuoshun-notify@v1
+        with:
+          webhook: ${{ secrets.DINGTALK_WEBHOOK }}
+          event: release

@@ -8,8 +8,6 @@ on:
     types: [opened, closed, reopened]
   issues:
     types: [opened, closed, reopened]
-  release:
-    types: [published]
 
 jobs:
   notify:
