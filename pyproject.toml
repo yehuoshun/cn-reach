@@ -18,6 +18,7 @@ login = ["qrcode[pil]"]
 
 [project.scripts]
 cn-reach = "adapters.bilibili.cli:main"
+cn-reach-mcp = "adapters.bilibili.mcp:main"
 
 [project.urls]
 Homepage = "https://github.com/yehuoshun/cn-reach"
