@@ -1,0 +1,78 @@
+name: release
+
+# 统一版本线：推 v* tag → 构建 CLI + MCP 共 6 个三平台 zip → 发一个 cn-reach vX.Y.Z Release。
+# build-cli.yml / build-mcp.yml 只负责 push main / PR / workflow_dispatch 的 Artifacts 构建。
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build-cli:
+    uses: ./.github/workflows/build-cli.yml
+
+  build-mcp:
+    uses: ./.github/workflows/build-mcp.yml
+
+  release:
+    needs: [build-cli, build-mcp]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: 整理发布文件
+        run: |
+          mkdir -p release-files
+          find release-assets -type f -exec cp {} release-files/ \;
+          ls -l release-files
+
+      - name: 清理该 Release 的旧资产（重发时只保留本次的 zip）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            gh release view "${{ github.ref_name }}" --json assets --jq '.assets[].name' | while IFS= read -r name; do
+              [ -n "$name" ] && gh release delete-asset "${{ github.ref_name }}" "$name" --yes
+            done
+          fi
+
+      - name: 清理历史上按组件拆分的 mcp-v* Release（统一版本线）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | while IFS= read -r tag; do
+            case "$tag" in
+              mcp-v*) gh release delete "$tag" --yes --cleanup-tag || true ;;
+            esac
+          done
+
+      - name: 从 CHANGELOG.md 提取当前版本
+        run: |
+          python - <<'PY'
+          import os, pathlib, re
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          m = re.search(rf"^## {re.escape(tag)}\b.*?(?=^## |\Z)", text, flags=re.M | re.S)
+          if not m:
+              raise SystemExit(f"CHANGELOG.md 缺少 {tag} 段")
+          pathlib.Path("release-body.md").write_text(m.group(0).strip() + "\n", encoding="utf-8")
+          PY
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: cn-reach ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          body_path: release-body.md
+          files: release-files/*
