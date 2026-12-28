@@ -59,6 +59,26 @@ push `main` / PR / 手动触发的产物在该次 run 的 **Artifacts** 里
 本地也可 `pip install .` 后直接用 `cn-reach` 命令（Python ≥ 3.10，零第三方依赖）。
 打包版凭据优先看 `CNREACH_BILI_COOKIE` / `BILI_COOKIE_FILE` 环境变量，其次看 exe 同目录的 `config/bilibili_cookies.txt`。
 
+### MCP 版（stdio）
+
+同一套 29 个能力也提供 MCP stdio server（一个能力 = 一个 MCP 只读工具，工具名与参数和 CLI 一致）。
+GitHub Actions（`.github/workflows/build-mcp.yml`）打出三平台单文件包
+`cn-reach-mcp-linux-x86_64` / `cn-reach-mcp-windows-x86_64` / `cn-reach-mcp-macos-x86_64`；
+推 `mcp-v*` tag 会发布到 GitHub Release。本地 `pip install .` 后有 `cn-reach-mcp` 命令，
+也可 `python -m adapters.bilibili.mcp`。
+
+MCP 客户端配置（`command` 指向下载的可执行文件即可，不需要 `args`）：
+
+```json
+{
+  "mcpServers": {
+    "cn-reach": { "command": "C:/path/to/cn-reach-mcp.exe" }
+  }
+}
+```
+
+握手走 JSON-RPC 2.0 over stdio（newline-delimited），`tools/list` 列出 29 个工具，`tools/call` 返回 JSON 文本。
+
 ---
 
 ## 快速开始
@@ -180,7 +200,7 @@ print(bili.search("原神", limit=5)["items"][0])
 零依赖（标准库 `unittest`），CI 在 push / PR 时跑 **三平台 × 两个 Python 版本**。
 
 ```bash
-# 离线单元测试（mock 掉网络层）—— 179 条（含默认跳过的联网用例）
+# 离线单元测试（mock 掉网络层）—— 195 条（含默认跳过的联网用例）
 python -m unittest discover -s tests -t . -v
 
 # 联网冒烟测试（默认跳过，需本机有效 cookie）—— 5 条
@@ -202,7 +222,7 @@ CI 分两档：
 
 测试覆盖：BV 解析、**wbi 签名（含官方文档已知向量）**、请求层错误归一化
 （`-412` 风控立即失败 / 业务错误不重试）、搜索与详情归一化、字幕可用性与**语速可信度**
-（含多P 按分P 时长）、无字幕兜底、评论归一化、适配器注册表。
+（含多P 按分P 时长）、无字幕兜底、评论归一化、适配器注册表、MCP stdio 协议（initialize / tools/list / tools/call）。
 
 > CI 只跑离线用例；联网用例依赖真实 IP 与 cookie，不进 CI（B站出口 IP 容易触发 `-412`）。
 
@@ -235,7 +255,8 @@ cn-reach/
 │   │   │   ├── content.py     #   内容取数 15 项
 │   │   │   ├── site.py        #   站点结构 14 项
 │   │   │   └── account.py     #   已下线（空壳，无能力）
-│   │   └── cli.py             # 命令行：按注册表自动生成子命令
+│   │   ├── cli.py             # 命令行：按注册表自动生成子命令
+│   │   └── mcp.py             # MCP stdio server：能力注册表 → 29 个 MCP 只读工具
 │   └── <platform>/            # 其它平台照此新增
 ├── tests/
 │   ├── test_bilibili_unit.py              # 离线单元测试（mock 网络，38 条）
@@ -243,6 +264,7 @@ cn-reach/
 │   ├── test_bili_content.py               # 内容能力 34 条
 │   ├── test_bili_site.py                  # 站点能力 43 条
 │   ├── test_bili_contract.py              # 能力契约 16 条
+│   ├── test_bili_mcp.py                   # MCP stdio server 14 条
 │   ├── test_bilibili_live.py              # 联网冒烟（默认跳过，5 条）
 │   └── test_bilibili_live_capabilities.py # 全部能力联网验收（默认跳过，28 条）
 ├── docs/
