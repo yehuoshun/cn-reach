@@ -49,7 +49,7 @@ Agent 不用关心背后是官方 API、第三方 CLI、浏览器登录态还是
 GitHub Actions（`.github/workflows/build-cli.yml`）用 PyInstaller 打三平台单文件 CLI：
 push `main` / PR / 手动触发的产物在该次 run 的 **Artifacts** 里
 （`cn-reach-linux-x86_64.zip` / `cn-reach-windows-x86_64.zip` / `cn-reach-macos-x86_64.zip`，旁边带同名 `.sha256`），
-推 `v*` tag 会触发 `.github/workflows/release.yml`，把 CLI 和 MCP 的 6 个 zip 发到同一个 `cn-reach vX.Y.Z` GitHub Release（changelog 见 [CHANGELOG.md](CHANGELOG.md)）。解压后得到 `cn-reach`（Windows 为 `cn-reach.exe`），下载即用，不需要 Python：
+推 `v*` tag 会触发 `.github/workflows/release.yml`，把 CLI 和 MCP 的 6 个 zip 与 Skill 包发到同一个 `cn-reach vX.Y.Z` GitHub Release（changelog 见 [CHANGELOG.md](CHANGELOG.md)）。解压后得到 `cn-reach`（Windows 为 `cn-reach.exe`），下载即用，不需要 Python：
 
 ```bash
 ./cn-reach list
@@ -78,6 +78,13 @@ MCP 客户端配置（`command` 指向下载的可执行文件即可，不需要
 ```
 
 握手走 JSON-RPC 2.0 over stdio（newline-delimited），`tools/list` 列出 29 个工具，`tools/call` 返回 JSON 文本。
+
+### Skill 版（Agent Skills）
+
+`skills/cn-reach/SKILL.md` 是给支持 Agent Skills 的客户端用的 Skill 包：触发条件、常用命令、能力速查，
+完整参数表在 `skills/cn-reach/references/capabilities.md`。
+GitHub Actions（`.github/workflows/build-skill.yml`）打出 `cn-reach-skill.zip`（附同名 `.sha256`），
+与 CLI、MCP 一起发到同一个 `cn-reach vX.Y.Z` GitHub Release；解压后把 `cn-reach/` 放进你的 skills 目录即可。
 
 ---
 
@@ -200,7 +207,7 @@ print(bili.search("原神", limit=5)["items"][0])
 零依赖（标准库 `unittest`），CI 在 push / PR 时跑 **三平台 × 两个 Python 版本**。
 
 ```bash
-# 离线单元测试（mock 掉网络层）—— 195 条（含默认跳过的联网用例）
+# 离线单元测试（mock 掉网络层）—— 199 条（含默认跳过的联网用例）
 python -m unittest discover -s tests -t . -v
 
 # 联网冒烟测试（默认跳过，需本机有效 cookie）—— 5 条
@@ -222,7 +229,7 @@ CI 分两档：
 
 测试覆盖：BV 解析、**wbi 签名（含官方文档已知向量）**、请求层错误归一化
 （`-412` 风控立即失败 / 业务错误不重试）、搜索与详情归一化、字幕可用性与**语速可信度**
-（含多P 按分P 时长）、无字幕兜底、评论归一化、适配器注册表、MCP stdio 协议（initialize / tools/list / tools/call）。
+（含多P 按分P 时长）、无字幕兜底、评论归一化、适配器注册表、MCP stdio 协议（initialize / tools/list / tools/call）、Agent Skill 包（frontmatter / 能力表）。
 
 > CI 只跑离线用例；联网用例依赖真实 IP 与 cookie，不进 CI（B站出口 IP 容易触发 `-412`）。
 
@@ -269,6 +276,9 @@ cn-reach/
 │   └── test_bilibili_live_capabilities.py # 全部能力联网验收（默认跳过，28 条）
 ├── docs/
 │   └── adding-a-platform.md   # 新增平台适配器的规范
+├── skills/cn-reach/
+│   ├── SKILL.md               # Agent Skill（触发条件、常用命令、能力速查）
+│   └── references/capabilities.md  # 29 项能力参数表
 ├── CHANGELOG.md              # 版本变更记录（Release 正文来源）
 └── README.md
 ```

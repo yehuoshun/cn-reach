@@ -2,6 +2,17 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；节标题与 GitHub Release tag 一致（如 `## v0.1.0`），发版时取当前 tag 的整节作为 Release 正文。
 
+## v0.1.1 — 2026-12-28
+
+### 新增 / Added
+
+- **Agent Skill 版**：新增 `skills/cn-reach/SKILL.md` 与 `references/capabilities.md`，把 29 项 B站公开只读能力、常用命令和边界说明做成可安装的 Agent Skill；Release 附带 `cn-reach-skill.zip` 与同名 `.zip.sha256`。
+
+### 工程 / Engineering
+
+- 发版：`.github/workflows/build-skill.yml` 打出 `cn-reach-skill.zip`，与 CLI、MCP 的 6 个 zip 一起发到同一个 `cn-reach v0.1.1` GitHub Release。
+- 版本号：`pyproject.toml` 与 MCP `serverInfo.version` 升到 0.1.1。
+
 ## v0.1.0 — 2026-12-28
 
 ### 新增 / Added
