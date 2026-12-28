@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cn-reach"
-version = "0.1.0"
+version = "0.1.1"
 description = "给 AI Agent 用的中国平台只读能力路由器"
 readme = "README.md"
 requires-python = ">=3.10"

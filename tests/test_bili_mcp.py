@@ -25,7 +25,7 @@ class McpProtocolTest(unittest.TestCase):
         resp = mcp.handle_message(_request("initialize", {"protocolVersion": "2025-03-26"}))
         result = resp["result"]
         self.assertEqual(result["protocolVersion"], "2025-03-26")
-        self.assertEqual(result["serverInfo"], {"name": "cn-reach", "version": "0.1.0"})
+        self.assertEqual(result["serverInfo"], {"name": "cn-reach", "version": "0.1.1"})
         self.assertIn("tools", result["capabilities"])
 
     def test_initialize_falls_back_to_default_protocol(self):

@@ -18,7 +18,7 @@ from .capabilities import CAPABILITIES
 from .client import BiliError
 
 SERVER_NAME = "cn-reach"
-SERVER_VERSION = "0.1.0"
+SERVER_VERSION = "0.1.1"
 DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 
 _JSON_TYPES = {str: "string", int: "integer", bool: "boolean", float: "number"}
