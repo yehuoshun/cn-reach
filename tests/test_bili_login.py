@@ -3,6 +3,7 @@
 运行：
     python -m unittest discover -s tests -t .
 """
+import io
 import os
 import tempfile
 import unittest
@@ -100,6 +101,17 @@ class WriteCookieTest(unittest.TestCase):
         backup = self.path.with_name(self.path.name + ".bak-qr")
         self.assertTrue(backup.is_file())
         self.assertIn("SESSDATA=old", backup.read_text(encoding="utf-8"))
+
+
+class LogEncodingTest(unittest.TestCase):
+    def test_unencodable_stdout_does_not_crash(self):
+        """stdout 是 cp1252（GitHub Actions Windows runner）时，中文日志不能抛 UnicodeEncodeError。"""
+        raw = io.BytesIO()
+        stream = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+        with mock.patch.object(L.sys, "stdout", stream):
+            L._log('装依赖后重跑：python -m pip install "qrcode[pil]"')
+            stream.flush()
+        self.assertIn(b"python -m pip install", raw.getvalue())
 
 
 class MainFlowTest(unittest.TestCase):

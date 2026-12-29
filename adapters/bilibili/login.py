@@ -53,7 +53,14 @@ EXIT_OK, EXIT_FAIL, EXIT_EXPIRED, EXIT_TIMEOUT, EXIT_MISSING_DEP = 0, 1, 2, 3, 4
 
 
 def _log(message: str) -> None:
-    print(message, flush=True)
+    """打印状态行；终端编码装不下中文（如英文 Windows 的 cp1252）时替换掉不可编码字符，
+    不让一条日志把整个登录流程打崩（GitHub Actions 的 Windows runner 就是 cp1252）。"""
+    try:
+        print(message, flush=True)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, "encoding", None) or "ascii"
+        safe = message.encode(encoding, "replace").decode(encoding, "replace")
+        print(safe, flush=True)
 
 
 def _mask(value: str) -> str:
