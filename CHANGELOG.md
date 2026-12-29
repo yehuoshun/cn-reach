@@ -2,6 +2,20 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；节标题与 GitHub Release tag 一致（如 `## v0.1.0`），发版时取当前 tag 的整节作为 Release 正文。
 
+## v0.2.0 — 2026-12-29
+
+### 新增 / Added
+
+- **小黑盒 / HeyBox 匿名只读适配器**：20 项公开只读能力——内容与社区（搜索 / 联想 / 热搜 / 首页推荐流 / 社区轮播 / 社区树 / 板块菜单 / 板块帖子流 / 帖子相关推荐 / 攻略站 Wiki 搜索）、游戏（热门榜 / 详情 / 批量基础信息 / 简介与配置要求 / 盒友评价）、用户（主页资料 / 投稿）、赛事（赛事游戏 / 联赛 / 赛程）。匿名访问，不需要任何 cookie / token；用纯标准库实现的公开 hkey 签名，内置 0.8s 节流与风控错误归一化，保持零第三方依赖。
+- **统一多平台 CLI**：`cn-reach platforms` 查看已注册平台；`cn-reach list [platform]` / `cn-reach doctor [platform]`；`cn-reach <platform> <能力> ...`。旧写法（不写平台）默认 bilibili，`adapters.bilibili.cli` 保留兼容。
+- **统一多平台 MCP stdio server**：49 个只读工具（`bilibili_*` / `heybox_*`），`adapters.mcp` 为统一入口，`adapters.bilibili.mcp` 转发兼容。
+- **测试**：小黑盒签名 / 请求 / 归一化 / 契约 / 内容 / 联网冒烟，统一 CLI / MCP 测试，共 280 条（含默认跳过 38 条）。
+
+### 工程 / Engineering
+
+- 统一版本升至 `0.2.0`：`pyproject.toml`、MCP `serverInfo.version`、入口脚本（`cn-reach` → `adapters.cli:main`，`cn-reach-mcp` → `adapters.mcp:main`）。
+- 打包冒烟断言能力数 29 → 49；Skill 包与 README、能力参数表更新到 49 项。
+
 ## v0.1.1 — 2026-12-28
 
 ### 新增 / Added

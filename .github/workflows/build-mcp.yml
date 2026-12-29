@@ -55,7 +55,7 @@ jobs:
           import json
           lines = [json.loads(s) for s in open("mcp-smoke.jsonl", encoding="utf-8") if s.strip()]
           assert lines[0]["result"]["serverInfo"]["name"] == "cn-reach"
-          assert len(lines[1]["result"]["tools"]) == 29
+          assert len(lines[1]["result"]["tools"]) == 49
           print("mcp tools:", len(lines[1]["result"]["tools"]))
           PY
 

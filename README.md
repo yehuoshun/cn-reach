@@ -29,7 +29,7 @@ Agent 不用关心背后是官方 API、第三方 CLI、浏览器登录态还是
 | 平台 | 能力 | 后端 | 状态 |
 |---|---|---|---|
 | **B站 / Bilibili** | 搜索、详情、字幕、评论、榜单、UP主、番剧、动态、热搜、合集、公开笔记、番剧时间表与排行、首页推荐等 **29 项能力**（全部公开） | 官方 web API（wbi 签名 + Cookie） | ✅ 可用 |
-| **小黑盒 / HeyBox** | 游戏详情、评分、资讯、社区帖子 | 登录态 API（逆向） | 🗺️ 规划 |
+| **小黑盒 / HeyBox** | 搜索、首页/板块流、相关推荐、攻略站 Wiki、热门游戏榜、游戏详情、简介与盒友评价、用户主页与投稿、赛事游戏/联赛/赛程等 **20 项能力**（匿名只读） | 匿名公开 web API（hkey 签名，零凭据） | ✅ 可用 |
 | 微博 / Weibo | 搜索、热搜、用户时间线 | web API + Cookie | 🗺️ 规划 |
 | 知乎 / Zhihu | 搜索、问答、专栏 | web API + Cookie | 🗺️ 规划 |
 | 百度贴吧 / Tieba | 吧内帖子、搜索 | web API | 🗺️ 规划 |
@@ -52,20 +52,24 @@ push `main` / PR / 手动触发的产物在该次 run 的 **Artifacts** 里
 推 `v*` tag 会触发 `.github/workflows/release.yml`，把 CLI 和 MCP 的 6 个 zip 与 Skill 包发到同一个 `cn-reach vX.Y.Z` GitHub Release（changelog 见 [CHANGELOG.md](CHANGELOG.md)）。解压后得到 `cn-reach`（Windows 为 `cn-reach.exe`），下载即用，不需要 Python：
 
 ```bash
-./cn-reach list
-./cn-reach search "关键词" --limit 5
+./cn-reach platforms
+./cn-reach list                      # 所有平台的能力
+./cn-reach list heybox               # 只看小黑盒
+./cn-reach bilibili search "关键词" --limit 5
+./cn-reach heybox search "黑神话" --search-type link
 ```
 
 本地也可 `pip install .` 后直接用 `cn-reach` 命令（Python ≥ 3.10，零第三方依赖）。
+旧写法 `./cn-reach search "关键词"` 仍可用（不写平台默认 bilibili）。
 打包版凭据优先看 `CNREACH_BILI_COOKIE` / `BILI_COOKIE_FILE` 环境变量，其次看 exe 同目录的 `config/bilibili_cookies.txt`。
 
 ### MCP 版（stdio）
 
-同一套 29 个能力也提供 MCP stdio server（一个能力 = 一个 MCP 只读工具，工具名与参数和 CLI 一致）。
+49 项能力（B站 29 + 小黑盒 20）也提供 MCP stdio server（一个能力 = 一个只读工具，工具名带平台前缀，如 `bilibili_search` / `heybox_search`，参数与 CLI 一致）。
 GitHub Actions（`.github/workflows/build-mcp.yml`）打出三平台 zip 包
 `cn-reach-mcp-linux-x86_64.zip` / `cn-reach-mcp-windows-x86_64.zip` / `cn-reach-mcp-macos-x86_64.zip`（旁边带同名 `.sha256`）；
 与 CLI 同版本发布：`release.yml` 会把它一起发到同一个 `cn-reach vX.Y.Z` GitHub Release。解压后得到 `cn-reach-mcp`（Windows 为 `cn-reach-mcp.exe`）。本地 `pip install .` 后有 `cn-reach-mcp` 命令，
-也可 `python -m adapters.bilibili.mcp`。
+也可 `python -m adapters.mcp`（`python -m adapters.bilibili.mcp` 仍可用，转发到统一 server）。
 
 MCP 客户端配置（`command` 指向下载的可执行文件即可，不需要 `args`）：
 
@@ -77,7 +81,7 @@ MCP 客户端配置（`command` 指向下载的可执行文件即可，不需要
 }
 ```
 
-握手走 JSON-RPC 2.0 over stdio（newline-delimited），`tools/list` 列出 29 个工具，`tools/call` 返回 JSON 文本。
+握手走 JSON-RPC 2.0 over stdio（newline-delimited），`tools/list` 列出 49 个工具，`tools/call` 返回 JSON 文本。
 
 ### Skill 版（Agent Skills）
 
@@ -98,30 +102,33 @@ GitHub Actions（`.github/workflows/build-skill.yml`）打出 `cn-reach-skill.zi
 #    <仓库>/config/bilibili_cookies.txt → ~/.openclaw/secrets/bilibili-cookies.txt
 #    也可用环境变量 CNREACH_BILI_COOKIE / BILI_COOKIE_FILE 直接指定
 
-# 2) 体检：cookie / 登录态 / wbi 是否就绪
+# 2) 体检：所有平台（bilibili cookie/登录态/wbi + heybox 匿名链路）
 export PYTHONPATH=.
-python3 -m adapters.bilibili.cli doctor
+python3 -m adapters.cli doctor
+#    只体检一个平台：python3 -m adapters.cli bilibili doctor
 #    体检不通过时退出码为 3（不是 0），方便脚本判断
 
-# 2.1) cookie 失效（doctor 里 logged_in=false，或接口报 -101）时扫码换新：
+# 2.1) B站 cookie 失效（doctor 里 logged_in=false，或接口报 -101）时扫码换新：
 #    二维码 PNG 落到 <工作区>/tmp，扫完自动写回 cookie 文件（旧文件备份成 .bak-qr）
 #    需要可选依赖 qrcode（pip install "qrcode[pil]"）；没装会打印登录 URL 并以退出码 4 结束
-python -m adapters.bilibili.cli login
+python -m adapters.cli login
 
-# 2.2) 看当前有哪些能力（名字 / 说明 / 是否需要登录 / 参数）
-python3 -m adapters.bilibili.cli list
+# 2.2) 看当前有哪些能力（名字 / platform / 说明 / 是否需要登录 / 参数）
+python3 -m adapters.cli list              # 49 项，所有平台
+python3 -m adapters.cli list heybox       # 只看小黑盒
 
-# 3) 搜索
-python3 -m adapters.bilibili.cli search "崩坏3 爱莉希雅" --limit 5 --order pubdate
+# 3) B站搜索（不写平台时旧写法默认 bilibili）
+python3 -m adapters.cli bilibili search "崩坏3 爱莉希雅" --limit 5 --order pubdate
+python3 -m adapters.cli video BV1tXx56WECd
 
-# 4) 视频详情
-python3 -m adapters.bilibili.cli video BV1tXx56WECd
+# 4) B站字幕（无字幕时自动兜底「简介 + 热评」，并明确标记不是字幕）与评论
+python3 -m adapters.cli subtitle BV1bU4y1s7Cr --max-chars 3000
+python3 -m adapters.cli comments BV1tXx56WECd --limit 20 --sort hot
 
-# 5) 字幕（无字幕时自动兜底「简介 + 热评」，并明确标记不是字幕）
-python3 -m adapters.bilibili.cli subtitle BV1bU4y1s7Cr --max-chars 3000
-
-# 6) 评论
-python3 -m adapters.bilibili.cli comments BV1tXx56WECd --limit 20 --sort hot
+# 5) 小黑盒（匿名只读，不需要任何凭据）
+python3 -m adapters.cli heybox search "黑神话" --search-type link
+python3 -m adapters.cli heybox game 2358720
+python3 -m adapters.cli heybox feed --limit 10
 ```
 
 所有子命令输出 JSON；错误走 stderr 并以非零码退出，错误分类为
@@ -132,8 +139,10 @@ python3 -m adapters.bilibili.cli comments BV1tXx56WECd --limit 20 --sort hot
 ```python
 from adapters import get_adapter
 
-bili = get_adapter("bilibili")          # 目前唯一注册的适配器
+bili = get_adapter("bilibili")
+heybox = get_adapter("heybox")
 print(bili.search("原神", limit=5)["items"][0])
+print(heybox.call("hot_games", limit=5)["items"][0])
 ```
 
 
@@ -142,7 +151,7 @@ print(bili.search("原神", limit=5)["items"][0])
 ## B站能力清单（29 项）
 
 对外只暴露**能力名**，不罗列端点路径与签名细节——调用方只需要知道「能拿到什么」。
-完整参数表用 `python3 -m adapters.bilibili.cli list` 查看；`*` 表示必填。
+完整参数表用 `python3 -m adapters.cli list bilibili` 查看；`*` 表示必填。
 
 **内容取数（15 项 · 全部公开）**
 
@@ -188,6 +197,58 @@ print(bili.search("原神", limit=5)["items"][0])
 
 ---
 
+## 小黑盒能力清单（20 项 · 匿名只读）
+
+对外同样只暴露**能力名**。这 20 项全部是匿名可访问的公开只读能力：**不需要 cookie / token / 设备指纹**，
+也不发送任何登录态字段（签名用公开的 hkey 算法，保持零第三方依赖）。完整参数表用
+`python3 -m adapters.cli list heybox` 查看；`*` 表示必填。
+
+**内容与社区（10 项）**
+
+| 能力 | 说明 |
+|---|---|
+| `search` | 关键词搜索：综合 / 帖子 / 游戏，可按排序、时间范围、游戏类型、筛选词过滤 |
+| `suggest` | 搜索框联想词 |
+| `hot_search` | 搜索页热搜词 / 推荐词 |
+| `feed` | 首页推荐流（帖子） |
+| `banner` | 社区轮播：热门板块 / 已订阅板块 |
+| `topic_categories` | 社区树：近期热门 / 为你推荐 / 我的偏好板块 |
+| `topic_menu` | 板块详情页顶部菜单 |
+| `topic_feeds` | 板块帖子流（支持板块自己的排序 key） |
+| `related` | 帖子相关推荐：相似帖 + 相关板块 |
+| `wiki_search` | Wiki（攻略站）搜索 |
+
+**游戏（5 项）**
+
+| 能力 | 说明 |
+|---|---|
+| `hot_games` | 热门游戏榜（评分 / 在线人数 / 价格 / 发售日） |
+| `game` | 游戏详情：评分 / 评价统计 / 价格 / 截图 / 标签 / 所在板块 |
+| `game_infos` | 批量取游戏基础信息（逗号分隔 appid） |
+| `game_intro` | 游戏简介与配置要求（纯文本） |
+| `game_posts` | 游戏的盒友评价（含打分与游玩时长） |
+
+**用户（2 项）**
+
+| 能力 | 说明 |
+|---|---|
+| `user` | 用户主页资料：等级 / 签名 / IP 属地 / 关注与粉丝统计 |
+| `user_posts` | 用户发布的帖子列表 |
+
+**赛事（3 项）**
+
+| 能力 | 说明 |
+|---|---|
+| `match_games` | 赛事中心：支持赛事模块的游戏列表 |
+| `match_leagues` | 某游戏的联赛列表（含起止时间与参赛队数） |
+| `match_list` | 赛程列表（建议传 `match_leagues` 返回的 `league_id`） |
+
+> 只读：不提供发帖、评论、点赞等写操作。帖子详情等匿名被风控或需要登录的接口**没有**做成能力，
+> 帖子摘要来自首页流 / 搜索结果 / 板块流 / 相关推荐。小黑盒接口对频率敏感，客户端已内置 0.8 秒请求间隔，
+> 连续快发会触发验证码风控；调用时请合理控制频率。
+
+---
+
 ## 平台兼容
 
 支持 **Linux / macOS / Windows**，Python ≥ 3.10，**零第三方依赖**（只用标准库）。
@@ -207,14 +268,17 @@ print(bili.search("原神", limit=5)["items"][0])
 零依赖（标准库 `unittest`），CI 在 push / PR 时跑 **三平台 × 两个 Python 版本**。
 
 ```bash
-# 离线单元测试（mock 掉网络层）—— 200 条（含默认跳过的联网用例）
+# 离线单元测试（mock 掉网络层）—— 280 条（含默认跳过的联网用例 38 条）
 python -m unittest discover -s tests -t . -v
 
-# 联网冒烟测试（默认跳过，需本机有效 cookie）—— 5 条
+# B站联网冒烟测试（默认跳过，需本机有效 cookie）—— 5 条
 CNREACH_LIVE=1 python -m unittest tests.test_bilibili_live -v
 
-# 全部能力的联网验收（28 条，全部公开）
+# B站全部能力的联网验收（默认跳过）—— 28 条
 CNREACH_LIVE=1 python -m unittest tests.test_bilibili_live_capabilities -v
+
+# 小黑盒匿名只读联网冒烟（默认跳过，不需要任何凭据）—— 5 条
+CNREACH_LIVE=1 python -m unittest tests.test_heybox_live -v
 ```
 
 CI 分两档：
@@ -227,9 +291,9 @@ CI 分两档：
   而「412 整组跳过」只覆盖老的 5 条冒烟，能力验收在海外 runner 上每天必红，只产假告警。
   真正能跑通联网冒烟的出口在国内；可在国内机器上用 cron 跑 `CNREACH_LIVE=1 python -m unittest tests.test_bilibili_live`。
 
-测试覆盖：BV 解析、**wbi 签名（含官方文档已知向量）**、请求层错误归一化
+测试覆盖：BV 解析、**wbi 签名（含官方文档已知向量）**、小黑盒 hkey 签名向量与请求节流、统一 CLI / MCP 多平台路由、请求层错误归一化
 （`-412` 风控立即失败 / 业务错误不重试）、搜索与详情归一化、字幕可用性与**语速可信度**
-（含多P 按分P 时长）、无字幕兜底、评论归一化、适配器注册表、MCP stdio 协议（initialize / tools/list / tools/call）、Agent Skill 包（frontmatter / 能力表）。
+（含多P 按分P 时长）、无字幕兜底、评论归一化、适配器注册表、MCP stdio 协议（initialize / tools/list / tools/call）、小黑盒能力归一化与契约、Agent Skill 包（frontmatter / 能力表 49 行）。
 
 > CI 只跑离线用例；联网用例依赖真实 IP 与 cookie，不进 CI（B站出口 IP 容易触发 `-412`）。
 
@@ -252,6 +316,8 @@ CI 分两档：
 cn-reach/
 ├── adapters/
 │   ├── __init__.py            # 适配器注册表 + get_adapter()
+│   ├── cli.py                 # 统一 CLI：多平台能力路由（cn-reach <platform> <能力>）
+│   ├── mcp.py                 # 统一 MCP stdio server：49 个只读工具（平台前缀）
 │   ├── bilibili/              # ✅ B站（只读，29 项能力）
 │   │   ├── client.py          # 请求层：cookie / 重试退避 / wbi 签名 / 错误归一化
 │   │   ├── login.py           # 扫码登录：换新 cookie（二维码 → 轮询 → 写回 .bak-qr 备份）
@@ -262,23 +328,41 @@ cn-reach/
 │   │   │   ├── content.py     #   内容取数 15 项
 │   │   │   ├── site.py        #   站点结构 14 项
 │   │   │   └── account.py     #   已下线（空壳，无能力）
-│   │   ├── cli.py             # 命令行：按注册表自动生成子命令
-│   │   └── mcp.py             # MCP stdio server：能力注册表 → 29 个 MCP 只读工具
+│   │   ├── cli.py             # 平台专用 CLI（保留兼容，转发统一 CLI）
+│   │   └── mcp.py             # 兼容入口：转发统一 MCP
+│   ├── heybox/                # ✅ 小黑盒（匿名只读，20 项能力）
+│   │   ├── client.py          # 请求层：hkey 签名 / 0.8s 节流 / 错误归一化
+│   │   ├── signing.py         # 纯标准库 hkey 签名
+│   │   ├── normalize.py       # 帖子 / 游戏 / 用户 / 话题 / 时间归一化
+│   │   ├── adapter.py         # 适配层：能力分发 / doctor
+│   │   └── capabilities/      # 能力注册表
+│   │       ├── spec.py        #   Capability / Param 契约
+│   │       ├── content.py     #   内容与社区 10 项
+│   │       ├── games.py       #   游戏 5 项
+│   │       ├── users.py       #   用户 2 项
+│   │       └── matches.py     #   赛事 3 项
 │   └── <platform>/            # 其它平台照此新增
 ├── tests/
-│   ├── test_bilibili_unit.py              # 离线单元测试（mock 网络，38 条）
+│   ├── test_bilibili_unit.py              # B站请求层 / 签名单元测试（40 条）
 │   ├── test_bili_login.py                 # 扫码登录 15 条
-│   ├── test_bili_content.py               # 内容能力 34 条
-│   ├── test_bili_site.py                  # 站点能力 43 条
-│   ├── test_bili_contract.py              # 能力契约 16 条
-│   ├── test_bili_mcp.py                   # MCP stdio server 14 条
-│   ├── test_bilibili_live.py              # 联网冒烟（默认跳过，5 条）
-│   └── test_bilibili_live_capabilities.py # 全部能力联网验收（默认跳过，28 条）
+│   ├── test_bili_content.py               # B站内容能力 34 条
+│   ├── test_bili_site.py                  # B站站点能力 43 条
+│   ├── test_bili_contract.py              # B站能力契约 16 条
+│   ├── test_bili_mcp.py                   # B站 MCP 兼容入口 5 条
+│   ├── test_bilibili_live.py              # B站联网冒烟（默认跳过，5 条）
+│   ├── test_bilibili_live_capabilities.py # B站全部能力联网验收（默认跳过，28 条）
+│   ├── test_heybox_unit.py                # 小黑盒签名 / 请求 / 归一化单元测试 22 条
+│   ├── test_heybox_contract.py            # 小黑盒能力契约 11 条
+│   ├── test_heybox_content.py             # 小黑盒内容 / 游戏 / 用户 / 赛事 25 条
+│   ├── test_heybox_live.py                # 小黑盒联网冒烟（默认跳过，5 条）
+│   ├── test_cli.py                        # 统一 CLI 12 条
+│   ├── test_mcp.py                        # 统一 MCP stdio server 14 条
+│   └── test_skill_package.py              # Skill 包 5 条
 ├── docs/
 │   └── adding-a-platform.md   # 新增平台适配器的规范
 ├── skills/cn-reach/
 │   ├── SKILL.md               # Agent Skill（触发条件、常用命令、能力速查）
-│   └── references/capabilities.md  # 29 项能力参数表
+│   └── references/capabilities.md  # 49 项能力参数表
 ├── CHANGELOG.md              # 版本变更记录（Release 正文来源）
 └── README.md
 ```
@@ -295,6 +379,7 @@ cn-reach/
 | [yehuoshun/interest-radar](https://github.com/yehuoshun/interest-radar) | 请求层范式：**指数退避 / 429 尊重 Retry-After / -412 与 `v_voucher` 风控熔断**；wbi 搜索接口（`wbi/search/type`）；字幕**可信度校验**（按语速 3~15 字/秒判定，两次结果不一致即判不可信） |
 | [Panniantong/Agent-Reach](https://github.com/Panniantong/Agent-Reach) | 整体设计口径：多后端路由、`doctor` 体检、平台矩阵命名（项目名与之成对） |
 | [zackchewa/awesome-china-mcp](https://github.com/zackchewa/awesome-china-mcp) | 国内 MCP 生态索引，平台覆盖面的对标参照 |
+| 工作区 `code/heybox-api/` | 小黑盒公开接口调研：hkey 签名算法、匿名可访问的只读能力面 |
 
 > 一个踩过的坑（来自 interest-radar 的实测）：旧接口 `x/player/v2` **不带 wbi 签名会返回别的视频的字幕**。
 > `cn-reach` 只用签名接口 `x/player/wbi/v2`，并保留「语速合理性」二次校验。

@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           "${{ matrix.binary }}" --help > /dev/null
-          "${{ matrix.binary }}" list | python -c "import json, sys; caps = json.load(sys.stdin); assert len(caps) == 29, len(caps); print('capabilities:', len(caps))"
+          "${{ matrix.binary }}" list | python -c "import json, sys; caps = json.load(sys.stdin); assert len(caps) == 49, len(caps); print('capabilities:', len(caps))"
 
       - name: 打 zip 压缩包（解压后是带 .exe 的 Windows 可执行文件）
         shell: bash

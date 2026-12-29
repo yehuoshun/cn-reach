@@ -2,9 +2,11 @@
 
 每个平台在 `adapters/<platform>/` 下自成一体，对外只暴露一组**稳定、最小**的能力。
 
-> 📖 参考实现：[`adapters/bilibili/`](../adapters/bilibili/)（B站，只读）——它按本文的结构拆成
-> `client.py`（请求层）/ `adapter.py`（适配层）/ `capabilities/`（**能力注册表**）/ `cli.py`（命令行），
-> 新增平台可照此复制。
+> 📖 参考实现：[`adapters/bilibili/`](../adapters/bilibili/)（B站，只读，带 cookie / 登录态）与
+> [`adapters/heybox/`](../adapters/heybox/)（小黑盒，匿名只读，零凭据）——它们都按本文的结构拆成
+> `client.py`（请求层）/ `adapter.py`（适配层）/ `capabilities/`（**能力注册表**），
+> 新增平台可照此复制。统一 CLI（`adapters/cli.py`）与统一 MCP（`adapters/mcp.py`）
+> 都从注册表自动枚举平台与能力，不需要为每个平台再写一份入口。
 
 ## 0. 先想清楚「对外暴露什么」
 
@@ -65,7 +67,8 @@ CLI 子命令与 `catalog()` 清单都由它生成，不需要再手写一遍。
 
 - 返回体统一 dict，**必须**含 `"platform"`；**列表一律放在 `items` 字段**里（不要另起 `comments` / `videos` 这种名字，
   同一份数据在不同能力里叫不同名字是上层最讨厌的坑），条数放 `count`。
-- 失败抛 `BiliError(kind=...)`（`api / risk / network / auth / not_found`），不要返回空壳假装成功。
+- 失败抛适配器自己的错误类（如 B站 `BiliError(kind=...)`、小黑盒 `HeyBoxError(kind=...)`），错误对象要有 `kind`，
+  kind 取 `api / risk / network / auth / not_found`；不要返回空壳假装成功。
 - 时间字段统一按**北京时间**渲染成字符串，别依赖本机时区。
 - `auth=True` 的能力在无 cookie 时必须**不发请求**就报错。
 - 零第三方依赖：能用手写实现的（比如 protobuf）就不要引库。
@@ -96,6 +99,10 @@ CLI 子命令与 `catalog()` 清单都由它生成，不需要再手写一遍。
 
 在 `adapters/__init__.py` 的 `REGISTRY` 里加一行 `"<platform>": "adapters.<platform>.adapter:<Platform>Adapter"`，
 让统一入口 `get_adapter("<platform>")` 认得它。
+
+注册后统一 CLI 会自动多出 `cn-reach <platform> <能力>` 子命令，统一 MCP 会自动多出
+`<platform>_<能力>` 工具，`list` / `platforms` / `doctor` 也会自动带上；同时记得更新
+`skills/cn-reach/` 的能力表、README 平台矩阵、测试里写死的能力总数与 Skill 断言。
 
 ## 6. 提交前自查
 
