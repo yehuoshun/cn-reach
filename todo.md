@@ -1,10 +1,21 @@
 # 交接 TODO · 小黑盒适配器（feat/heybox-adapter）
 
 > 更新时间：2026-12-28
-> 分支：`feat/heybox-adapter`（worktree：`tmp/cn-reach-heybox-probe/wt/`，基线 `origin/main` @16c29bc）
+> 工作分支：`feat/heybox-adapter`（已推送到 `origin/feat/heybox-adapter` @ e340006，基线 `origin/main` @16c29bc）
 > 目标：在 `cn-reach` 里加入**小黑盒（HeyBox）匿名只读**适配器。
+> 本文件位于 `main` 仓库根目录；分支 `feat/heybox-adapter` 里也有一份（合并时若报 `todo.md` add/add 冲突，保留 `main` 这份并在完工后按规则处理）。
 
-## 已完成
+## 怎么续做
+
+```bash
+git fetch origin
+# 在独立 worktree 里续做（不要在主检出直接改）
+git worktree add tmp/<任务id>/wt origin/feat/heybox-adapter
+```
+
+> 上一轮的临时探测目录（`tmp/cn-reach-heybox-probe/`，含 probe 脚本与 worktree）已清理；代码都在远端分支里。
+
+## 已完成（commit e340006）
 
 - **接口调研**：对照 `code/heybox-api/` 与实测，筛出 20 个匿名可访问的公开只读接口，不需要 cookie / pkey / tokenid / `_rnd` v16（AES 依赖因此不需要，保持零第三方依赖）。
 - **能力实现**（`adapters/heybox/`，共 20 项，全部 `auth=False`、只读）：
@@ -13,12 +24,13 @@
   - 用户 2 项：`user` `user_posts`
   - 赛事 3 项：`match_games` `match_leagues` `match_list`
 - **基础设施**：
-  - `adapters/heybox/signing.py`：纯标准库 hkey 签名（算法从 `heybox-api` 的 hkey 部分移植），确定性向量已在手算中核对。
+  - `adapters/heybox/signing.py`：纯标准库 hkey 签名（算法从 `heybox-api` 的 hkey 部分移植），确定性向量已核对。
   - `adapters/heybox/client.py`：匿名请求层（公共参数、节流 0.8s、网络/5xx 重试、429 退避、`status` 归一化、`show_captcha` / `login` 报错）。
   - `adapters/heybox/normalize.py`：帖子 / 游戏 / 用户 / 话题 / 时间归一化。
   - 能力注册表 `adapters/heybox/capabilities/`（`spec.py`、`_shared.py`、`content.py`、`games.py`、`users.py`、`matches.py`、`__init__.py`）。
-  - `adapters/__init__.py` 已登记 `heybox`。
+  - `adapters/__init__.py` 已登记 `heybox`（`get_adapter("heybox")` 可用）。
 - **已冒烟**：`get_adapter("heybox").doctor()` 返回 ok；`heybox.call("suggest", keyword="黑神话")` 返回正常；20 项能力清单可列出。
+- **隐私扫描**：本轮暂存文件 `gitleaks dir` 零命中。
 
 ## 未完成（下一步按顺序做）
 
@@ -46,9 +58,4 @@
 - 对外只暴露**能力**、不暴露端点：`catalog()` 不能出现 URL / 接口路径；测试里有 banned token 断言。
 - 项目零第三方依赖，只允许标准库；时间统一按北京时间渲染。
 - 工作区根 `config/heybox.json` 里有凭据字段，**不要读取/回显/入库**；本适配器不使用任何凭据。
-- 临时探测文件在 `tmp/cn-reach-heybox-probe/`（`probe.py`、`probe2.py`、`probe3.py`、`shapes.txt`、`wt/`），收尾时按规则清理自己建的部分。
-
-## 当前工作区状态
-
-- worktree `tmp/cn-reach-heybox-probe/wt/`：`adapters/heybox/` 与 `adapters/__init__.py` 已在本分支提交；其余文件未动。
-- 本 `todo.md` 位于仓库根目录（分支 `feat/heybox-adapter`）。
+- 20 项能力清单：`banner` `feed` `game` `game_infos` `game_intro` `game_posts` `hot_games` `hot_search` `match_games` `match_leagues` `match_list` `related` `search` `suggest` `topic_categories` `topic_feeds` `topic_menu` `user` `user_posts` `wiki_search`。
