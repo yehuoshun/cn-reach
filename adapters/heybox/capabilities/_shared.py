@@ -8,13 +8,6 @@ PLATFORM = "heybox"
 MAX_LIMIT = 50
 
 
-def ensure_platform(out: dict) -> dict:
-    """能力返回体必须带 platform；适配器已经带上的就不覆盖。"""
-    if isinstance(out, dict):
-        out.setdefault("platform", PLATFORM)
-    return out
-
-
 def int_val(value, name: str, lo: int, hi: int) -> int:
     """把参数收敛成 [lo, hi] 内的整数；非法值抛 ValueError（CLI 按 usage 错处理）。"""
     try:

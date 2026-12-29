@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from .. import client
 from ..normalize import clean, game_of, post_item, topic_of, user_of
-from ._shared import PLATFORM, clamp_limit, clamp_offset, ensure_platform, image_url
+from ._shared import PLATFORM, clamp_limit, clamp_offset, image_url
 from .spec import Capability, param
 
 # 只看实测稳定的三类；user / hashtag / mall 匿名下不稳定（易触发 show_captcha），不对外声明。

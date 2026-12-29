@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from .. import client
 from ..normalize import clean, game_of, post_item, topic_of
-from ._shared import PLATFORM, clamp_limit, clamp_offset, ensure_platform
+from ._shared import PLATFORM, clamp_limit, clamp_offset
 from .spec import Capability, param
 
 

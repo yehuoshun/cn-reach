@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from .. import client
 from ..normalize import bj_time, clean
-from ._shared import PLATFORM, clamp_limit, clamp_offset, ensure_platform
+from ._shared import PLATFORM, clamp_limit, clamp_offset
 from .spec import Capability, param
 
 
