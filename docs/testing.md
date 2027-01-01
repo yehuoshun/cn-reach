@@ -5,7 +5,7 @@
 零依赖（标准库 `unittest`），CI 在 push / PR 时跑 **三平台 × 两个 Python 版本**。
 
 ```bash
-# 离线单元测试（mock 掉网络层）—— 281 条（含默认跳过的联网用例 38 条）
+# 离线单元测试（mock 掉网络层）—— 282 条（含默认跳过的联网用例 38 条）
 python -m unittest discover -s tests -t . -v
 
 # B站联网冒烟测试（默认跳过，需本机有效 cookie）—— 5 条

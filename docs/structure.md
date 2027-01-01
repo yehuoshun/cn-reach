@@ -65,7 +65,7 @@ cn-reach/
 │   ├── test_heybox_content_games.py        # 小黑盒游戏（5 条）
 │   ├── test_heybox_content_users.py        # 小黑盒用户（7 条）
 │   ├── test_heybox_live.py                 # 小黑盒联网冒烟（默认跳过，5 条）
-│   ├── test_cli.py                         # 统一 CLI（12 条）
+│   ├── test_cli.py                         # 统一 CLI（13 条）
 │   ├── test_mcp.py                         # 统一 MCP stdio server（14 条）
 │   └── test_skill_package.py               # Skill 包（5 条）
 ├── docs/
