@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from importlib import import_module
 
@@ -39,6 +40,15 @@ def _force_utf8() -> None:
 
 def _dump(obj) -> None:
     print(json.dumps(obj, ensure_ascii=False, indent=2, default=str))
+
+
+def _silence_broken_pipe() -> None:
+    """下游关闭管道后把 stdout 指到 devnull，避免解释器退出时再报一次 BrokenPipeError。"""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+    except (OSError, ValueError):
+        pass
 
 
 def _package(platform: str) -> str:
@@ -204,7 +214,7 @@ def _print_help() -> None:
     print("    cn-reach heybox game 2358720")
 
 
-def main(argv: list[str] | None = None) -> int:
+def _run(argv: list[str] | None) -> int:
     _force_utf8()
     argv = list(sys.argv[1:] if argv is None else argv)
 
@@ -260,6 +270,15 @@ def main(argv: list[str] | None = None) -> int:
 
     # 旧写法：cn-reach <能力名> ... 默认走 bilibili
     return _run_capability("bilibili", cmd, rest)
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        return _run(argv)
+    except BrokenPipeError:
+        # 下游管道提前关闭（如 | head / | jq）：安静退出，不把堆栈打到 stderr
+        _silence_broken_pipe()
+        return 0
 
 
 if __name__ == "__main__":

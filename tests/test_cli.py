@@ -153,6 +153,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("usage", err)
 
+    def test_broken_pipe_exits_cleanly(self):
+        class _BrokenPipe(io.StringIO):
+            def write(self, s):
+                raise BrokenPipeError("broken pipe")
+
+        with redirect_stdout(_BrokenPipe()):
+            rc = cli.main(["platforms"])
+        self.assertEqual(rc, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
