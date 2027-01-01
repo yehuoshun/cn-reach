@@ -1,7 +1,7 @@
 # 交接 TODO · 小黑盒适配器（feat/heybox-adapter）
 
-> 更新时间：2026-12-29 · 状态：**已完成，待合入 main**
-> 工作分支：`feat/heybox-adapter`（已推送到 `origin/feat/heybox-adapter`）
+> 更新时间：2027-01-01 · 状态：**已完成，已合入 main**（工作分支已删除）
+> 工作分支：`feat/heybox-adapter`（已合入 main，提交见 `b7d22ae` 等）
 > 目标：在 `cn-reach` 里加入**小黑盒（HeyBox）匿名只读**适配器。
 
 ## 已完成
